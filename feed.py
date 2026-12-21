@@ -1,33 +1,79 @@
-"""Read-only Upstox V3 to JSON lines for the private desk."""
-import json
-import os
-import upstox_client as sdk
+"""Read-only authenticated Upstox V3 quotes. No order API."""
+import gzip, json, os, sys, time, uuid, getpass, ssl
+from urllib.request import Request, urlopen
+from urllib.parse import urlparse
+import certifi, websocket
+from upstox_client.feeder.proto import MarketDataFeedV3_pb2 as proto
 
+MASTER = 'https://assets.upstox.com/market-quote/instruments/exchange/complete.json.gz'
+AUTH = 'https://api.upstox.com/v3/feed/market-data-feed/authorize'
+SYMBOLS = 'RELIANCE HDFCBANK ICICIBANK TCS INFY BHARTIARTL SBIN ITC LT KOTAKBANK NIFTYBEES BANKBEES SENSEXETF'.split()
+def resolve(data):
+    keys = ['NSE_INDEX|Nifty 50','NSE_INDEX|Nifty Bank','BSE_INDEX|SENSEX']
+    index = {x['instrument_key'] for x in data if x['segment'].endswith('_INDEX')}
+    if not set(keys) <= index:
+        raise ValueError('Index keys unavailable')
+    for name in SYMBOLS:
+        found = [x['instrument_key'] for x in data if x['segment']=='NSE_EQ' and x.get('instrument_type')=='EQ' and x.get('trading_symbol')==name]
+        if len(found)!=1:
+            raise ValueError('Ambiguous or missing instrument: '+name)
+        keys.extend(found)
+    return keys
 
-def build_stream(keys, token):
-    if not isinstance(keys, list) or len(keys) != 13 or len(set(keys)) != 13:
-        raise ValueError('Supply 13 distinct ordered instrument keys')
-    if not token or not all(isinstance(k, str) and '|' in k for k in keys):
-        raise ValueError('Invalid token or instrument configuration')
-    cfg = sdk.Configuration()
-    cfg.access_token = token
-    stream = sdk.MarketDataStreamerV3(sdk.ApiClient(cfg), keys, "ltpc")
+def decode(raw, keys):
+    msg = proto.FeedResponse.FromString(raw)
+    for key, feed in msg.feeds.items():
+        if key not in keys:
+            continue
+        i = keys.index(key)
+        data = feed.fullFeed.indexFF if i<3 else feed.fullFeed.marketFF
+        q = data.ltpc
+        if not q.ltp or not msg.currentTs:
+            continue
+        if i < 3:
+            yield [i,q.ltp,msg.currentTs]
+        elif abs(msg.currentTs-q.ltt)<=5000 and data.marketLevel.bidAskQuote:
+            top = data.marketLevel.bidAskQuote[0]
+            yield [i,q.ltp,msg.currentTs,top.bidP,top.askP,data.vtt,top.askQ,top.bidQ]
 
-    def receive(message):
-        ts = int(message.get('currentTs', 0))
-        for key, feed in message.get('feeds', {}).items():
-            q = feed.get('ltpc', {})
-            if not ts or key not in keys or not q.get('ltp'):
-                continue
-            i = keys.index(key)
-            # Spot indices may not have a trade timestamp.
-            if i >= 3 and abs(ts - int(q.get('ltt', 0))) > 5000:
-                continue
-            print(json.dumps([i, float(q['ltp']), ts]), flush=True)
-
-    stream.on('message', receive)
-    return stream
-
-
-if __name__ == '__main__':
-    build_stream(json.loads(os.environ['UPSTOX_KEYS']), os.environ['UPSTOX_ACCESS_TOKEN']).connect()
+def main():
+    ctx = ssl.create_default_context()
+    ctx.load_verify_locations(certifi.where())
+    with urlopen(MASTER,timeout=35,context=ctx) as f:
+        keys = resolve(json.load(gzip.GzipFile(fileobj=f)))
+    print('Verified 16 instruments.',file=sys.stderr)
+    if '--check' in sys.argv:
+        return
+    token = os.getenv('UPSTOX_ACCESS_TOKEN') or getpass.getpass('Upstox access token (hidden): ').strip()
+    if not token:
+        raise SystemExit('Token required')
+    while True:
+        sock = None
+        try:
+            req = Request(AUTH,headers={'Authorization':'Bearer '+token,'Accept':'application/json'})
+            with urlopen(req,timeout=12,context=ctx) as f:
+                uri = json.load(f)['data']['authorized_redirect_uri']
+            u = urlparse(uri)
+            if u.scheme!='wss' or not (u.hostname or '').endswith('.upstox.com'):
+                raise ValueError('Unexpected feed host')
+            sock = websocket.create_connection(uri,timeout=35,sslopt={'context':ctx})
+            sock.send_binary(json.dumps(dict(guid=str(uuid.uuid4()),method='sub',data=dict(mode='full',instrumentKeys=keys))).encode())
+            print('Connected. Waiting for market quotes.',file=sys.stderr)
+            while True:
+                raw = sock.recv()
+                if not raw:
+                    raise ConnectionError()
+                for event in decode(raw,keys):
+                    print(json.dumps(event),flush=True)
+        except BrokenPipeError:
+            return
+        except Exception as exc:
+            if getattr(exc,'code',None) in (401,403):
+                raise SystemExit('Upstox denied access. Check your token and market data permissions.')
+            print('Feed disconnected:',type(exc).__name__,'Retrying in 5s.',file=sys.stderr)
+            time.sleep(5)
+        finally:
+            if sock:
+                sock.close()
+if __name__=='__main__':
+    main()

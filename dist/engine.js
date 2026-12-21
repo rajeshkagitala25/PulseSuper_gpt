@@ -1,5 +1,4 @@
-const names=['NIFTY 50','BANK NIFTY','SENSEX','RELIANCE','HDFCBANK','ICICIBANK','TCS','INFY','BHARTIARTL','SBIN','ITC','LT','KOTAKBANK']
-const base=[25000,53000,81000,1450,990,1340,3200,1550,1800,830,430,3650,415]
+const names=['NIFTY 50','BANK NIFTY','SENSEX','RELIANCE','HDFCBANK','ICICIBANK','TCS','INFY','BHARTIARTL','SBIN','ITC','LT','KOTAKBANK','NIFTYBEES','BANKBEES','SENSEXETF']
 const mean=a=>a.reduce((x,y)=>x+y,0)/a.length
 function analyse(a){
  const p=a.at(-1), avg=n=>mean(a.slice(-n)), range=a.slice(-21,-1)
@@ -23,7 +22,7 @@ class Book{
  }
  if(this.halt||!setup||setup.score<100||this.open.length>=2||this.count>=5||this.pnl<=-1500||p<setup.entry||p>setup.entry*1.001)return
  const cash=100000+this.pnl-this.open.reduce((s,x)=>s+x.qty*x.entry,0)
- const qty=Math.floor(Math.min(cash/p,500/(p-setup.stop+p*.001)))
+ const qty=Math.floor(Math.min(setup.askSize??Infinity,cash/p,500/(p-setup.stop+p*.001)))
  if(qty<1)return
  this.open.push({...setup,i,qty,entry:p,mark:p,t})
  this.count++

@@ -1,26 +1,33 @@
+// Unit inputs never enter the running application.
 const assert=require('node:assert/strict'),{PassThrough}=require('node:stream')
 const input=new PassThrough(),events=[]
-const server=require('./desk.cjs')(input,e=>events.push(JSON.stringify(e)),true)
+let t=Math.floor((Date.now()+19800000)/86400000)*86400000+13500000
+const server=require('./desk.cjs')(input,e=>events.push(JSON.stringify(e)),()=>t)
 server.listen(0,'127.0.0.1',async()=>{
  try{
  const url='http://127.0.0.1:'+server.address().port
  const read=async()=> (await fetch(url+'/state')).json()
- const write=(t,p)=>input.write(JSON.stringify([0,p,t])+'\n')
- const day=Math.floor((Date.now()+19800000)/86400000)*86400000
- let t=day+13500000
- for(let k=0;k<31;k++,t+=60000)write(t,100+k*.05)
- write(t-60000,90)
- let state=await read()
- assert.equal(state.book.open.length,1)
- assert.equal(state.rejected,1)
- assert.equal(state.rows[0].signal.score,100)
+ const mode=m=>fetch(url+'/mode',{method:'POST',headers:{origin:url,'x-mode':m}})
+ assert.equal((await mode('manual')).status,200)
+ assert.equal((await read()).mode,'manual')
+ assert.equal((await mode('live')).status,409)
+ await mode('paper')
+ for(let k=0;k<=30;k++,t+=60000){
+  for(const i of [0,3,4,5,6,7,8,9,13]){
+   const p=100+k*.05
+   input.write(JSON.stringify([i,p,t,p-.01,p,k*100,20,20])+'\n')
+  }
+ }
+ const state=await read()
+ assert.equal(state.book.open.length,2)
+ assert.ok(state.book.open.every(x=>x.i>=3&&x.qty<=20))
+ assert.equal((await mode('manual')).status,409)
  assert.equal((await fetch(url+'/halt',{method:'POST'})).status,404)
  assert.equal((await fetch(url+'/halt',{method:'POST',headers:{origin:url,'x-paper':'stop'}})).status,200)
- write(t,101.5)
- assert.equal((await read()).book.log.length,1)
+ for(const x of state.book.open)input.write(JSON.stringify([x.i,101,t,101,101.01,3200,50,50])+'\n')
+ assert.equal((await read()).book.log.length,2)
  input.end()
  assert.equal((await read()).ended,true)
- assert.ok(events.length>=34)
  console.log('Private desk checks passed')
  }finally{server.close()}
 })

@@ -1,0 +1,21 @@
+# Lead decision evaluation plan
+
+## 1. Establish a baseline
+Freeze the code commit and name the initial long-only policy v0.3. Record the day's instrument list, UTC timestamps, data gaps, quote ages, stop events, decisions, prices and estimated costs. Compare clocks with IST before starting. Session one is a connectivity and accounting test. Verify bids and asks against the broker screen for each asset class. Confirm no fills on spot indices, duplicates, stale ticks or out-of-session quotes. Inspect the day's journal and manually reconcile fills, costs and ending equity. Resolve any discrepancy before performance analysis.
+
+## 2. Separate responsibilities
+The current implementation shares calculations within one process. It has data checks, trend, momentum, relative volume, breakout, sample breadth, volatility, strategy, lead gating, risk and paper execution. Options analysis is absent. These are functions, not independent trained models. Next expose each result with its timestamp, lookback, availability, reasons and version. Keep optional derivatives information in observation mode until independently evaluated. Missing essential inputs must abstain. Keep execution and loss locks outside any learned model.
+
+## 3. Build a real-data sample
+Collect approved real market quotes across trending, falling, range-bound, high-volatility and expiry days. Keep historical validation offline and separate from the trading process. Include rejected candidates so the dataset does not consist only of executed trades. For each candidate record the contemporaneous bid, ask, depth, past-only inputs, benchmark, estimated cost and next executable quote. Discard or flag incomplete outcomes. Label the first target or stop reached on future executable bids or the scheduled exit. Use fills after the decision. Do not resolve ambiguous candle paths favourably. Never reconstruct unavailable depth from OHLC bars.
+
+## 4. Compare policies
+Compare the existing all-checks gate with price breakout alone, the same system minus each component and a no-trade benchmark. Measure net return in multiples of initial risk, profit factor, daily drawdown, win rate, mean winner and loser, trade count, rejection reasons, turnover and slippage. Report by symbol, time and regime. Model actual brokerage and taxes, plus spread, latency and stressed costs. Separate execution losses from poor signal selection. Use daily block bootstrap intervals to account for correlated trades. Prefer simpler policies when intervals overlap.
+
+## 5. Train only if the baseline warrants it
+After adequate labelled data, benchmark a regularised logistic model against rules. Use chronological rolling train, calibration and test windows, for example 60, 10 and 10 trading days. Purge overlapping outcomes across boundaries. Reserve the latest month untouched. Fit scaling and feature selection only on training data. Calibrate out of sample and check reliability bins and Brier score. Compare a shallow tree model only if it improves unseen net expectancy. Never interpret a count of passed checks as a probability.
+
+Choose trades using estimated net expectancy = probability of gain × average gross gain − probability of loss × average gross loss − all expected costs. Account separately for time exits if using three outcome classes. Require a positive uncertainty margin. Let hard risk limits veto every candidate. Never allow a model to change size limits or update itself intraday.
+
+## 6. Promotion and rollback
+Treat 30–60 forward sessions and 200 trades as minimum review milestones, not proof or automatic permission. Extend until each regime has meaningful coverage. Compare a frozen challenger in shadow mode against the current policy on identical quotes. Reject changes with unstable costs, excessive drawdowns or dependence on one symbol. Version the experiment, archive split dates and results, and keep a rollback build. Monitor missing feeds, drift, calibration decay and daily reconciliation. A separate live-order project would require account permissions, registered network configuration where required, explicit arming, order reconciliation, protective exits, partial fills, restart and disconnect drills, and a tested broker-side emergency procedure.
