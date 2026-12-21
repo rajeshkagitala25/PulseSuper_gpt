@@ -55,6 +55,7 @@ if(require.main===module){
  }
  serverReady=false
  const server=createDesk(process.stdin,record)
+ if(process.argv.includes('--session'))process.stdin.once('end',()=>server.close())
  server.listen(8765,'127.0.0.1',()=>{
   try{
    if(fs.existsSync(file)){

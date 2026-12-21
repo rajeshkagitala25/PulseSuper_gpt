@@ -1,1 +1,2 @@
 upstox-python-sdk==2.33.0
+keyring>=25,<27; sys_platform == "darwin"

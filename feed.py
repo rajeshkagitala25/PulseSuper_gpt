@@ -1,5 +1,6 @@
 """Read-only authenticated Upstox V3 quotes. No order API."""
-import gzip, json, os, sys, time, uuid, getpass, ssl
+import gzip, json, sys, time, uuid, ssl
+import credentials
 from urllib.request import Request, urlopen
 from urllib.parse import urlparse
 import certifi, websocket
@@ -36,26 +37,37 @@ def decode(raw, keys):
             top = data.marketLevel.bidAskQuote[0]
             yield [i,q.ltp,msg.currentTs,top.bidP,top.askP,data.vtt,top.askQ,top.bidQ]
 
+def authorize(token, ctx):
+    req = Request(AUTH,headers={'Authorization':'Bearer '+token,'Accept':'application/json'})
+    with urlopen(req,timeout=12,context=ctx) as f:
+        uri = json.load(f)['data']['authorized_redirect_uri']
+    u = urlparse(uri)
+    if u.scheme!='wss' or not (u.hostname or '').endswith('.upstox.com'):
+        raise ValueError('Unexpected feed host')
+    return uri
+
 def main():
     ctx = ssl.create_default_context()
     ctx.load_verify_locations(certifi.where())
+    if '--forget' in sys.argv:
+        return credentials.forget()
+    if '--setup' in sys.argv:
+        try:
+            return credentials.setup(lambda token: authorize(token, ctx))
+        except Exception as exc:
+            raise SystemExit('Setup failed (' + type(exc).__name__ + '). Check Analytics Token, network and Keychain.') from None
     with urlopen(MASTER,timeout=35,context=ctx) as f:
         keys = resolve(json.load(gzip.GzipFile(fileobj=f)))
     print('Verified 16 instruments.',file=sys.stderr)
     if '--check' in sys.argv:
         return
-    token = os.getenv('UPSTOX_ACCESS_TOKEN') or getpass.getpass('Upstox access token (hidden): ').strip()
+    token = credentials.retrieve('--session' in sys.argv)
     if not token:
         raise SystemExit('Token required')
     while True:
         sock = None
         try:
-            req = Request(AUTH,headers={'Authorization':'Bearer '+token,'Accept':'application/json'})
-            with urlopen(req,timeout=12,context=ctx) as f:
-                uri = json.load(f)['data']['authorized_redirect_uri']
-            u = urlparse(uri)
-            if u.scheme!='wss' or not (u.hostname or '').endswith('.upstox.com'):
-                raise ValueError('Unexpected feed host')
+            uri = authorize(token, ctx)
             sock = websocket.create_connection(uri,timeout=35,sslopt={'context':ctx})
             sock.send_binary(json.dumps(dict(guid=str(uuid.uuid4()),method='sub',data=dict(mode='full',instrumentKeys=keys))).encode())
             print('Connected. Waiting for market quotes.',file=sys.stderr)
@@ -69,7 +81,7 @@ def main():
             return
         except Exception as exc:
             if getattr(exc,'code',None) in (401,403):
-                raise SystemExit('Upstox denied access. Check your token and market data permissions.')
+                raise SystemExit('Upstox denied access. Check permissions or replace your Analytics Token with bash start.sh --setup.')
             print('Feed disconnected:',type(exc).__name__,'Retrying in 5s.',file=sys.stderr)
             time.sleep(5)
         finally:
