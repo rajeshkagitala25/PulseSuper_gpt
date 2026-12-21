@@ -3,6 +3,7 @@ const bridge=read('cloud/bridge.cjs')
 const section=(a,b)=>bridge.slice(bridge.indexOf(a),bridge.indexOf(b))
 function wrap(path){return '(()=>{const module={exports:{}};'+read(path)+';return module.exports})()'}
 const phone=`(()=>{
+ const {FeedHealth}=${wrap('cloud/latency.cjs')}
  const wire=${wrap('cloud/quotes.cjs')},baseEngine=${wrap('dist/engine.js')},ml=${wrap('cloud/model.cjs')}
  const {names}=baseEngine,{train,review,observe,day}=ml
  function makeEngine(){const require=s=>s.includes('model')?ml:baseEngine;return ${wrap('runner.cjs')}}

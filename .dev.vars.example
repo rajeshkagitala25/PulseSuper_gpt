@@ -1,0 +1,2 @@
+DASHBOARD_PASSWORD= # Unique random ASCII password of at least 24 characters
+UPSTOX_ANALYTICS_TOKEN= # Read-only Upstox Analytics Token

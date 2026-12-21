@@ -1,5 +1,7 @@
 # PulseSuper | Live quotes, paper execution
 
+**[Deploy unattended paper trading on Cloudflare Free](https://deploy.workers.cloudflare.com/?url=https://github.com/rajeshkagitala25/PulseSuper_gpt)** · [Setup and verification](UNATTENDED.md)
+
 **[Open the private mobile dashboard](https://pulsesuper-rk-beta.neattoucan64.chatgpt.site)** · [Cloud setup, training and optional VM](CLOUD.md)
 
 ## Optional local edition

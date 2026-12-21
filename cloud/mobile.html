@@ -4,15 +4,20 @@
 </style>
 <header><span><b><em>ϟ</em> Pulse</b>Super</span><small>PRIVATE　/　PAPER ONLY</small></header>
 <h1>Trading desk</h1><nav><span id=health>Checking feed…</span><button id=stop disabled>Stop paper entries</button></nav>
-<section id=setup><h2>Start a mobile session</h2><p>Keep this tab visible and your phone awake. Closing it stops the mobile feed. Use only a read-only Upstox Analytics Token. The private server forwards it to Upstox without saving it.</p><input id=secret type=password autocomplete=off placeholder="Upstox Analytics Token" aria-label="Analytics Token"><nav><button id=connect>Connect live feed</button><button id=train>Review training</button></nav><p id=phoneStatus role=status></p><a href="https://github.com/rajeshkagitala25/PulseSuper_gpt/blob/main/CLOUD.md">View cloud setup ↗</a></section>
-<main><section><h2>Market watch</h2><select id=pick aria-label="Instrument"></select><p id=quote>Waiting for live quotes</p><div id=chart></div><div id=reason></div></section>
+<section id=setup><h2>Upstox V3 · Full feed</h2><p>Keep this tab visible and your phone awake. Closing it stops the mobile feed. Use the read-only Analytics Token or a standard Upstox session token. Only feed authorisation is requested. The private server forwards it to Upstox without saving it.</p><input id=secret type=password autocomplete=off placeholder="Upstox token" aria-label="Upstox token"><nav><button id=verify>Verify broker</button><button id=connect>Connect live feed</button><button id=train>Review training</button></nav><p id=phoneStatus role=status></p><a href="https://github.com/rajeshkagitala25/PulseSuper_gpt/blob/main/CLOUD.md">View cloud setup ↗</a> · <a href="https://github.com/rajeshkagitala25/PulseSuper_gpt/blob/main/UNATTENDED.md">Run with phone closed ↗</a></section>
+<p id=latency aria-live=off>Waiting for V3 messages</p><main><section><h2>Market watch</h2><select id=pick aria-label="Instrument"></select><p id=quote>Waiting for live quotes</p><div id=chart></div><div id=reason></div></section>
 <section><h2>Paper account</h2><small>Realised P&amp;L</small><div id=pnl class=amount>—</div><p id=summary>No session yet</p><div id=positions></div></section>
 <section><h2>Lead agent</h2><b id=policy>Rules</b><p id=progress></p><div id=result></div><p>Training requires at least 30 sessions and 200 labelled outcomes. New models run in parallel before review.</p><button id=approve disabled>Approve for next session</button> <button id=rollback disabled>Use rules next session</button></section>
 <section><h2>Recent decisions</h2><div id=decisions>Waiting for closed bars</div><p><a id=journal href="/session" download="session.json">Export session</a></p></section></main>
 <footer><small>Times in IST · Stop is processed on the next worker sync. Exits require fresh bids. No broker orders.</small></footer>
 <script>
 const $=id=>document.getElementById(id),put=(id,v)=>$(id).textContent=v,fmt=n=>n==null?'—':n.toLocaleString('en-IN',{maximumFractionDigits:2}),clock=t=>new Date(t).toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata'})
-let data
+let data,localQuote=null
+function health(h){
+ if(!h)return
+ const age=Date.now()-h.last
+ put('latency',!h.count?'No fresh V3 frames · '+h.late+' late':(age>5000?'Stale · ':'')+'V3 · '+h.coverage+'/16 seen · median '+h.median+' ms · p95 '+h.p95+' ms · '+h.late+' late · estimates include clock skew')
+}
 function line(id,left,right){let d=document.createElement('div'),b=document.createElement('b');d.className='line';d.textContent=left;b.textContent=right;d.append(b);$(id).append(d)}
 function draw(){
  const {snapshot:s,updated,model:m,controls:c,today,day}=data
@@ -28,12 +33,13 @@ function draw(){
  $('journal').hidden=!s
  if(!s)return
  $('journal').href='/session?day='+day
+ if(s.health)health(s.health)
  const book=s.book
  put('pnl','₹'+fmt(book.pnl));put('summary',day+' · '+book.count+'/5 trades · '+book.open.length+' open')
  put('positions','');for(const x of [...book.open,...book.log])line('positions',s.rows[x.i].name+' × '+x.qty,x.exit?'₹'+fmt(x.net):'Open at '+fmt(x.entry))
  if(!$('pick').options.length)s.rows.forEach((x,i)=>$('pick').add(new Option(x.name,i)))
  const r=s.rows[+$('pick').value],a=r.history
- put('quote',fmt(r.price)+' · '+(!r.t?'Waiting':clock(r.t)+(Date.now()-r.t>15000?' · stale':'')))
+ if(!localQuote?.())put('quote',fmt(r.price)+' · '+(!r.t?'Waiting':clock(r.t)+(Date.now()-r.t>15000?' · stale':'')))
  const lo=Math.min(...a),hi=Math.max(...a)
  $('chart').innerHTML=a.length>1?'<svg viewBox="0 0 400 140" preserveAspectRatio="none"><polyline fill="none" stroke="#50ebbe" stroke-width="2" points="'+a.map((v,i)=>[400*i/(a.length-1),130-120*(v-lo)/(hi-lo||1)].join(',')).join(' ')+'"/></svg>':''
  put('reason',r.signal?r.signal.action+' · '+r.signal.reason+' · Ref '+fmt(r.signal.entry)+' / Stop '+fmt(r.signal.stop)+' / Target '+fmt(r.signal.target):a.length+' / 30 closed minutes')
@@ -42,5 +48,5 @@ function draw(){
 async function refresh(){try{const r=await fetch('/state',{cache:'no-store'});if(!r.ok)throw Error();data=await r.json();draw()}catch{put('health','Disconnected · values stale')}}
 async function control(name,value){try{const r=await fetch('/control',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,value})});if(!r.ok)throw Error();await refresh()}catch{alert('Change unconfirmed. Refresh before retrying.')}}
 $('pick').onchange=draw;$('stop').onclick=()=>control('stop',data.today);$('approve').onclick=()=>control('active',data.model.version);$('rollback').onclick=()=>control('active','rules')
-refresh();setInterval(refresh,10000)
+refresh();setInterval(()=>{if(!document.hidden)refresh()},3000)
 </script></html>

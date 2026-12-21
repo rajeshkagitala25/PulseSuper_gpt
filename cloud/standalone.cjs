@@ -1,0 +1,27 @@
+const fs=require('node:fs'),read=p=>fs.readFileSync(p,'utf8')
+const bridge=read('cloud/bridge.cjs')
+const section=(a,b)=>bridge.slice(bridge.indexOf(a),bridge.indexOf(b))
+function wrap(path){return '(()=>{const module={exports:{}};'+read(path)+';return module.exports})()'}
+const html=read('cloud/mobile.html').replace(/<section id=setup>.*?<\/section>/s,
+ '<section id=setup><h2>Upstox V3 · Cloud runner</h2><p id=cloudStatus>Checking worker…</p><button id=verify>Verify broker</button><p id=verification></p></section>')
+ .replace("draw()}catch","draw();put('cloudStatus',data.runner+' · Weekdays 09:00–15:35 IST. This tab can close.')}catch")
+ .replace('refresh();setInterval',`$('verify').onclick=async()=>{
+ $('verify').disabled=true
+ try{const r=await fetch('/verify',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})
+ put('verification',(await r.json()).message||'Verification failed')}catch{put('verification','Verification failed')}
+ finally{$('verify').disabled=false}}
+refresh();setInterval`)
+const init=section('const prior=await api',' const feed=spawn').replace('if(saved)Object.assign(book,saved.book)',`if(saved){
+ Object.assign(book,saved.book)
+ if(saved.bars)for(const [k,v] of saved.bars)bars.set(k,v)
+ }`).replace('const snapshot={rows,book','const snapshot={health:meter.summary(),bars:[...bars].map(([k,b])=>[k,{...b,a:b.a.slice(-60),vol:b.vol.slice(-12)}]),rows,book')
+const result=`const html=${JSON.stringify(html)}
+const schema=${JSON.stringify(read('drizzle/0000_sessions.sql').replaceAll('CREATE TABLE ','CREATE TABLE IF NOT EXISTS ').split('--> statement-breakpoint'))}
+const wire=${wrap('cloud/quotes.cjs')},baseEngine=${wrap('dist/engine.js')},ml=${wrap('cloud/model.cjs')}, {FeedHealth}=${wrap('cloud/latency.cjs')}
+const {names}=baseEngine,{train,review,observe,day}=ml
+function makeEngine(){const require=s=>s.includes('model')?ml:baseEngine;return ${wrap('runner.cjs')}}
+${read('cloud/site.mjs').replace('export default','const backend=')}
+${read('cloud/always.mjs').replace('// LEARN',section('async function history','async function session')).replace('// SESSION',init)}
+`
+fs.mkdirSync('standalone',{recursive:true})
+fs.writeFileSync('standalone/worker.mjs',result)

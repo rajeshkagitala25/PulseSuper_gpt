@@ -1,4 +1,6 @@
 # PulseSuper • Private cloud edition
+
+For a separate Cloudflare deployment that keeps running after the phone closes, see [Unattended paper trading](UNATTENDED.md). Use its own dashboard URL and database.
 Open https://pulsesuper-rk-beta.neattoucan64.chatgpt.site on your phone. Sign in with the owner's ChatGPT account. Keep the Site private. Its D1 database and access controls assume exactly one owner. Never publish this dashboard publicly.
 
 ## Option 1 — Phone session, no VM
