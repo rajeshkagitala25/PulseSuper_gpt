@@ -1,4 +1,5 @@
 const {Book,analyse,names}=require('./dist/engine.js')
+const {features,predict}=require('./cloud/model.cjs')
 const book=new Book(),bars=new Map()
 function evaluate(i,b,t,bid,ask){
  const s=analyse(b.a),index=i>=13?i-13:0,bench=bars.get(index)
@@ -34,7 +35,14 @@ function consume([i,p,t,bid,ask,volume,askSize,bidSize],now=Date.now()){
  const signal=closed&&b.a.length>=30?evaluate(i,b,t,bid,ask):null
  if(signal)b.signal=signal
  const existing=book.open.find(x=>x.i===i)
- const setup=!book.manual&&signal?.eligible&&daytime<885?{...signal,askSize}:null
+ let veto=false
+ if(signal&&consume.active&&signal.eligible){
+  const x=features(signal,bid,ask)
+  signal.probability=x?predict(consume.active.weights,x):null
+  veto=!x||signal.probability<.5
+  if(veto)signal.reason='Model veto'
+ }
+ const setup=!veto&&!consume.blocked&&!book.manual&&signal?.eligible&&daytime<885?{...signal,askSize}:null
  const before=book.count
  if(i<3)book.last[i]=t
  else book.tick(i,existing?bid:ask,t,setup)

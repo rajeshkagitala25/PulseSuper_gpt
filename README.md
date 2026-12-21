@@ -1,6 +1,10 @@
 # PulseSuper | Live quotes, paper execution
 
-The hosted page is a connection guide. The private trading desk runs on your machine. No generated prices, historical replay, order API or automatic fallback. No LLM calls.
+**[Open the private mobile dashboard](https://pulsesuper-rk-beta.neattoucan64.chatgpt.site)** · [Cloud setup, training and optional VM](CLOUD.md)
+
+## Optional local edition
+
+The following instructions run a separate local desk with local journals. No generated prices, historical replay, order API or automatic fallback. No LLM calls.
 
 ## Install on macOS or Linux
 Install Python 3.12 with venv support, Git and Node.js 22 or later. Use the GitHub account that owns this repository. In Terminal:

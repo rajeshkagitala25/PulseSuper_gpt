@@ -1,0 +1,10 @@
+*
+!requirements.txt
+!feed.py
+!credentials.py
+!runner.cjs
+!dist/
+!dist/engine.js
+!cloud/
+!cloud/bridge.cjs
+!cloud/model.cjs

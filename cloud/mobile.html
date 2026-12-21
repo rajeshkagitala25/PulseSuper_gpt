@@ -1,0 +1,46 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0b121b"><title>PulseSuper · Paper desk</title>
+<style>
+*{box-sizing:border-box}body{background:radial-gradient(ellipse at 95% 0,#123437,transparent 46%),#090f16;color:#f0f5fc;font:15px/1.55 system-ui;font-variant-numeric:tabular-nums;margin:auto;max-width:1100px;padding:4%}b,a{color:#50ebbe}header,.line,nav{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}header{font-size:22px;font-weight:700}small,p,summary{color:#a2b6cb}small{font-size:13px}h1{font-size:clamp(25px,5vw,38px);letter-spacing:-1px;margin:26px 0 2px}h2{font-size:18px;margin:0 0 12px}main{display:grid;grid-template-columns:1.25fr 1fr;gap:16px}section{background:#101b26;border:1px solid #273747;border-radius:18px;padding:20px;min-width:0}input{max-width:100%;width:100%;box-sizing:border-box;margin:10px 0}button,select,input{background:#1c3040;color:inherit;border:1px solid #30495d;border-radius:10px;padding:11px;font:inherit;cursor:pointer}button:disabled{opacity:.48}#stop{color:#ffa7aa;background:#362329}#health{color:#ffcc81}nav{margin:18px 0}.line{border-top:1px solid #253644;padding:12px 0}.amount{font-size:28px}em{display:inline-block;animation:turn 6s linear infinite}@keyframes turn{to{transform:perspective(140px) rotateY(360deg)}}@media(prefers-reduced-motion:reduce){em{animation:none}}@media(max-width:720px){main{grid-template-columns:1fr}section{padding:16px}}svg{width:100%;height:125px}summary{cursor:pointer}footer{margin:22px 0}#setup{margin-bottom:16px}
+</style>
+<header><span><b><em>ϟ</em> Pulse</b>Super</span><small>PRIVATE　/　PAPER ONLY</small></header>
+<h1>Trading desk</h1><nav><span id=health>Checking feed…</span><button id=stop disabled>Stop paper entries</button></nav>
+<section id=setup><h2>Start a mobile session</h2><p>Keep this tab visible and your phone awake. Closing it stops the mobile feed. Use only a read-only Upstox Analytics Token. The private server forwards it to Upstox without saving it.</p><input id=secret type=password autocomplete=off placeholder="Upstox Analytics Token" aria-label="Analytics Token"><nav><button id=connect>Connect live feed</button><button id=train>Review training</button></nav><p id=phoneStatus role=status></p><a href="https://github.com/rajeshkagitala25/PulseSuper_gpt/blob/main/CLOUD.md">View cloud setup ↗</a></section>
+<main><section><h2>Market watch</h2><select id=pick aria-label="Instrument"></select><p id=quote>Waiting for live quotes</p><div id=chart></div><div id=reason></div></section>
+<section><h2>Paper account</h2><small>Realised P&amp;L</small><div id=pnl class=amount>—</div><p id=summary>No session yet</p><div id=positions></div></section>
+<section><h2>Lead agent</h2><b id=policy>Rules</b><p id=progress></p><div id=result></div><p>Training requires at least 30 sessions and 200 labelled outcomes. New models run in parallel before review.</p><button id=approve disabled>Approve for next session</button> <button id=rollback disabled>Use rules next session</button></section>
+<section><h2>Recent decisions</h2><div id=decisions>Waiting for closed bars</div><p><a id=journal href="/session" download="session.json">Export session</a></p></section></main>
+<footer><small>Times in IST · Stop is processed on the next worker sync. Exits require fresh bids. No broker orders.</small></footer>
+<script>
+const $=id=>document.getElementById(id),put=(id,v)=>$(id).textContent=v,fmt=n=>n==null?'—':n.toLocaleString('en-IN',{maximumFractionDigits:2}),clock=t=>new Date(t).toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata'})
+let data
+function line(id,left,right){let d=document.createElement('div'),b=document.createElement('b');d.className='line';d.textContent=left;b.textContent=right;d.append(b);$(id).append(d)}
+function draw(){
+ const {snapshot:s,updated,model:m,controls:c,today,day}=data
+ const age=Date.now()-updated,online=s&&age<20000&&today===day
+
+ put('health',!s?'● Awaiting connection':!online?'● Worker offline · last sync '+day+' '+clock(updated):c.stop===today?'● Stop requested':s.book.halt?'● Entries locked':Date.now()-s.last<15000?'● Receiving quotes · '+clock(s.last):'● Worker connected · no fresh quotes')
+ $('stop').disabled=!s||c.stop===today||s.book.halt||day!==today
+ $('approve').disabled=!m?.approvedForReview||m.version===c.active
+ $('rollback').disabled=!data.active
+ put('policy',(s?.policy||'Rules')+' · Next session: '+(c.active||'rules'))
+ put('progress',(s?.progress?.days||0)+' training days · '+(s?.progress?.n||0)+' outcomes · '+(s?.pendingCount||0)+' pending')
+ put('result',m?'Model '+m.version+' · holdout Brier '+m.report.brier.toFixed(3)+' · net '+fmt(m.report.net)+' R vs '+fmt(m.report.base)+' R baseline · '+m.shadow.n+' forward decisions':'Collecting observations')
+ $('journal').hidden=!s
+ if(!s)return
+ $('journal').href='/session?day='+day
+ const book=s.book
+ put('pnl','₹'+fmt(book.pnl));put('summary',day+' · '+book.count+'/5 trades · '+book.open.length+' open')
+ put('positions','');for(const x of [...book.open,...book.log])line('positions',s.rows[x.i].name+' × '+x.qty,x.exit?'₹'+fmt(x.net):'Open at '+fmt(x.entry))
+ if(!$('pick').options.length)s.rows.forEach((x,i)=>$('pick').add(new Option(x.name,i)))
+ const r=s.rows[+$('pick').value],a=r.history
+ put('quote',fmt(r.price)+' · '+(!r.t?'Waiting':clock(r.t)+(Date.now()-r.t>15000?' · stale':'')))
+ const lo=Math.min(...a),hi=Math.max(...a)
+ $('chart').innerHTML=a.length>1?'<svg viewBox="0 0 400 140" preserveAspectRatio="none"><polyline fill="none" stroke="#50ebbe" stroke-width="2" points="'+a.map((v,i)=>[400*i/(a.length-1),130-120*(v-lo)/(hi-lo||1)].join(',')).join(' ')+'"/></svg>':''
+ put('reason',r.signal?r.signal.action+' · '+r.signal.reason+' · Ref '+fmt(r.signal.entry)+' / Stop '+fmt(r.signal.stop)+' / Target '+fmt(r.signal.target):a.length+' / 30 closed minutes')
+ put('decisions',s.recent.length?'':'No decisions yet');for(const [t,i,action] of s.recent)line('decisions',clock(t)+' · '+s.rows[i].name,action)
+}
+async function refresh(){try{const r=await fetch('/state',{cache:'no-store'});if(!r.ok)throw Error();data=await r.json();draw()}catch{put('health','Disconnected · values stale')}}
+async function control(name,value){try{const r=await fetch('/control',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,value})});if(!r.ok)throw Error();await refresh()}catch{alert('Change unconfirmed. Refresh before retrying.')}}
+$('pick').onchange=draw;$('stop').onclick=()=>control('stop',data.today);$('approve').onclick=()=>control('active',data.model.version);$('rollback').onclick=()=>control('active','rules')
+refresh();setInterval(refresh,10000)
+</script></html>
