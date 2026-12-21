@@ -1,0 +1,37 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><title>PulseSuper | Private paper desk</title>
+<style>
+body{background:#090e14;color:#edf5fc;font:15px system-ui;font-variant-numeric:tabular-nums;max-width:1100px;margin:auto;padding:4%}b,h2{color:#60efc5}header,main,button{display:flex;gap:16px;align-items:center;justify-content:space-between}main{align-items:start}section,button{border:1px solid #293949;background:#101a25;border-radius:14px;padding:16px}section{flex:1;min-width:0}button{cursor:pointer;color:inherit;width:100%;font:inherit;margin:4px 0}button:hover,.selected{background:#173e37}#stop{width:auto;color:#ff97a1}small,p{color:#b0c1d1}svg{width:100%;height:160px}#status{color:#ffcd89}@media(max-width:750px){main{flex-direction:column-reverse;align-items:stretch}h1{font-size:22px}button{font-size:13px}}
+</style>
+<header><h1><b>ϟ Pulse</b>Super</h1><button id=stop>Stop paper trading</button></header>
+<p id=status role=status>Waiting for private server…</p>
+<main><section><h3>Watchlist</h3><div id=list></div></section>
+<section><small>PRIVATE DESK · PAPER ONLY</small><h2 id=symbol></h2><div id=chart></div><p id=signal></p><div id=checks></div><hr><h3>Paper account</h3><p id=summary></p><div id=positions></div><p>Stop blocks entries immediately. Each position exits on its next accepted quote. Stale prices can leave positions open.</p></section></main>
+<script>
+const el=id=>document.getElementById(id),fmt=n=>n==null?'—':n.toLocaleString('en-IN',{maximumFractionDigits:2,minimumFractionDigits:2})
+let selected=0,state
+function show(){
+ const {rows,book,ended,fixture,rejected}=state,r=rows[selected],s=r.signal
+ const stale=x=>ended||x.age===null||x.age>5000
+ el('status').textContent=(fixture?'TEST FIXTURE':'Upstox input')+' · '+(ended?'Feed ended':rows.every(stale)?'Waiting for fresh quotes':'Receiving quotes')+' · '+(book.halt?'Entries locked':'Paper only')+' · '+rejected+' skipped'
+ rows.forEach((x,i)=>{
+ let btn=el('list').children[i]
+ if(!btn){btn=document.createElement('button');btn.onclick=()=>{selected=i;show()};el('list').append(btn)}
+ btn.className=i===selected?'selected':''
+ btn.innerHTML=x.name+'<small>'+fmt(x.price)+(stale(x)?' · stale':' · '+Math.max(0,x.age/1000).toFixed(1)+'s')+'</small>'
+ })
+ el('symbol').textContent=r.name+'  '+fmt(r.price)
+ const a=r.history,low=Math.min(...a),high=Math.max(...a)
+ el('chart').innerHTML=a.length<2?'Waiting for minute closes…':'<svg viewBox="0 0 400 160" preserveAspectRatio="none"><polyline fill="none" stroke="#60efc5" stroke-width="2" points="'+a.map((v,i)=>[400*i/(a.length-1),150-140*(v-low)/(high-low||1)].join(',')).join(' ')+'"/></svg><small>Last '+a.length+' closed minutes</small>'
+ el('signal').textContent=stale(r)?'Quote stale · no new entry':!s?'Warm-up '+r.minutes+'/30 minutes':'Last closed bar · '+s.score+'/100 · '+(s.score===100?'Breakout':'Wait')+' | Reference '+fmt(s.entry)+' · Stop '+fmt(s.stop)+' · Target '+fmt(s.target)
+ el('checks').textContent=s&&!stale(r)?['Trend','Momentum','Above mean','Breakout','Long trend'].map((n,i)=>(s.votes[i]?'✓ ':'– ')+n).join('   '):''
+ el('summary').textContent='Realised ₹'+fmt(book.pnl)+' · '+book.count+'/5 trades · '+book.open.length+' open'
+ el('positions').innerHTML=[...book.open,...book.log].map(x=>'<p>'+rows[x.i].name+' × '+x.qty+' · '+fmt(x.entry)+' → '+fmt(x.exit??x.mark)+' · '+(x.exit?'₹'+fmt(x.net):'Open · stop '+fmt(x.stop)+' · target '+fmt(x.target))+'</p>').join('')
+}
+async function poll(){
+ try{state=await (await fetch('/state',{signal:AbortSignal.timeout(2500)})).json();show()}
+ catch{el('status').textContent='Disconnected · all displayed quotes are stale';el('signal').textContent='Unavailable';el('checks').textContent=''}
+ setTimeout(poll,1000)
+}
+el('stop').onclick=async()=>{try{if(!(await fetch('/halt',{method:'POST',headers:{'X-Paper':'stop'}})).ok)throw Error()}catch{alert('Stop unconfirmed. Check the local server.')}}
+poll()
+</script></html>

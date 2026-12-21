@@ -13,6 +13,8 @@ class Book{
  tick(i,p,t,setup,fresh=true){
  if(!fresh||!(p>0)||!Number.isFinite(p)||!(t>(this.last[i]||0)))return
  this.last[i]=t
+ const equity=this.pnl+this.open.reduce((sum,x)=>sum+((x.i===i?p:x.mark)-x.entry)*x.qty,0)
+ if(equity<=-1500)this.halt=true
  const o=this.open.find(x=>x.i===i)
  if(o){
  o.mark=p
@@ -29,7 +31,7 @@ class Book{
  close(o,p){
  const net=(p-o.entry-(p+o.entry)*.0005)*o.qty
  this.pnl+=net;this.log.unshift({...o,exit:p,net});this.open=this.open.filter(x=>x!==o)
- if(this.pnl<=-1500)this.halt=true
+ if(this.pnl<=-1500||this.log.length>=3&&this.log.slice(0,3).every(x=>x.net<0))this.halt=true
  }
 }
-if(typeof module!='undefined')module.exports={Book,analyse}
+if(typeof module!='undefined')module.exports={Book,analyse,names}

@@ -6,10 +6,10 @@ function consume([i,p,t],now=Date.now()){
  const min=Math.floor(t/60000)+330,daytime=min%1440
  if(daytime<555||daytime>930||t<=(book.last[i]||0))return
  const b=bars.get(i)||{a:[],min}
- if(min>b.min+1)b.a=[]
+ if(min>b.min+1){b.a=[];b.signal=null}
  if(min===b.min+1)b.a.push(b.p)
  const signal=min>b.min&&b.a.length>=30?analyse(b.a):null
- bars.set(i,{a:b.a,min,p})
+ bars.set(i,{a:b.a,min,p,signal:signal||b.signal})
  if(daytime>=910)book.halt=true
  book.tick(i,p,t,daytime<885?signal:null)
  return {i,p,t,signal,book}
@@ -23,4 +23,4 @@ if(require.main===module){
  if(event)fs.writeSync(fd,JSON.stringify(event)+'\n')
  }).on('close',()=>console.log('Feed ended. Check simulated positions:',book.open))
 }
-module.exports=consume
+module.exports=Object.assign(consume,{book,bars})
