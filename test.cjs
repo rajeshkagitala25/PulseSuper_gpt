@@ -1,0 +1,15 @@
+const assert=require('node:assert/strict'),{Book,analyse}=require('./dist/engine')
+let b=new Book(),s=analyse(Array.from({length:30},(_,i)=>100+i))
+assert.equal(s.score,100)
+b.tick(0,129,1,s,false);assert.equal(b.count,0)
+b.tick(0,129,1,s);b.tick(0,150,1,s);assert.equal(b.open.length,1)
+b.tick(1,129,1,s);b.tick(2,129,1,s);assert.equal(b.count,2)
+b.tick(0,110,2,s);assert.ok(b.halt);assert.equal(b.log.length,1)
+b.tick(1,129,3,s);assert.equal(b.open.length,0)
+const consume=require('./runner.cjs')
+let t=Date.UTC(2026,11,21,4,0)
+assert.equal(consume([0,1,t],t+6000),undefined)
+for(let k=0;k<31;k++,t+=60000){
+ const event=consume([0,100+k*.05,t],t)
+ if(k===30)assert.equal(event.signal.score,100)
+}
