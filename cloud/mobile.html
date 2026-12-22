@@ -4,6 +4,8 @@
 @media(max-width:910px){#tabs{gap:8px}.shell{padding-top:10px;flex-wrap:wrap;gap:8px}#tabs{order:4;width:100%;height:42px}.network{grid-template-columns:28% 10% 24% 10% 28%;padding-inline:0}.cols{grid-template-columns:1fr}.values{grid-template-columns:repeat(3,1fr)}.ticker div{padding:0 12px}.node{padding:7px 9px}}
 @media(max-width:680px){section{padding:14px;margin-top:12px}.ticker{grid-template-columns:1fr 1fr;row-gap:16px}.ticker div:nth-child(2){border:0}.ticker strong{font-size:16px}.network{display:flex;flex-direction:column;gap:0}.stack{width:100%;grid-template-columns:1fr 1fr;gap:8px}.node{height:55px;gap:6px;border-radius:16px}.node strong{font-size:12px}.node small{font-size:10px}.icon{width:23px;height:23px;font-size:10px}.links{height:38px;width:70%}.core{width:162px}.core strong{font-size:21px}.row,.bar{gap:8px}.bar{margin-top:12px}.bar button{padding:8px 10px}#health{width:100%}h1{font-size:18px}h2{font-size:15px}#tabs{overflow:auto;flex-wrap:nowrap;white-space:nowrap;gap:10px}#tabs button{font-size:12px}#watch{grid-template-columns:1fr}.tags{gap:5px}.metric strong{font-size:12px}.badge,.tag{font-size:10px}.flip{transform:scaleY(-1)}}
 @media(prefers-reduced-motion:reduce){.links .flow{animation:none}}
+#channels .node:nth-child(5) .icon{background:#502448;color:#ffb9dd}
+@media(max-width:680px){#channels .node:nth-child(5){grid-column:1/-1;justify-content:center}.values>*{min-width:0;overflow-wrap:anywhere}}
 </style>
 <header><div class=shell><div class=brand><svg viewBox="0 0 34 34" aria-hidden=true><rect width="34" height="34" rx="10" fill="#2364e7"/><path d="M4 18H10L14 8L19 26L23 15L26 18H30" stroke="white" fill="none" stroke-width="2.4" stroke-linejoin="round"/></svg>PulseSuper</div><nav id=tabs aria-label="Workspace"></nav><span class=badge>Paper only</span></div></header>
 <main>
@@ -14,8 +16,8 @@
 <section class=hero><div class=row><h1>Parallel orchestrator</h1><span class=tag id=guard>Waiting for feed</span></div>
 <div class=network><div class=stack id=channels></div><svg class=links aria-hidden=true></svg><div class=core><canvas width=540 height=540 aria-hidden=true id=orb></canvas><div><span class=cap>Lead agent</span><strong id=stage>Standby</strong><small id=scan>0 / 16 fresh</small></div></div><svg class="links flip" aria-hidden=true></svg><div class=stack id=pipeline></div></div></section>
 <section id=tracker><div class=row><h2>Execution tracker</h2><div class=tags id=filters></div></div><div id=positions></div></section>
-<div class=cols><section><div class=row><h2>Decision journal</h2><a id=journal href="/session" download="session.json" hidden>Export session ↓</a></div><div id=decisions></div></section>
-<section><h2>Paper account</h2><p>Realised P&amp;L</p><div id=pnl class=amount>—</div><p id=summary>No session yet</p><div id=account></div></section></div></div>
+<div class=cols><section><div class=row><h2>Decision journal</h2><a id=journal href="/session" download="session.json" hidden>Equity session ↓</a></div><div id=decisions></div></section>
+<section><h2>Paper account</h2><p>Realised P&amp;L · today</p><div id=pnl class=amount>—</div><p id=summary>No session yet</p><div id=account></div></section></div></div>
 <div data-view=Markets hidden><div class=cols><section><div class=row><h2>Market structure</h2><select id=pick aria-label="Instrument"></select></div><p id=quote>Waiting for live quotes</p><div id=chart></div><p id=reason></p><div id=checks></div></section><section><h2>Watchlist</h2><div id=watch></div></section></div></div>
 <div data-view=Model hidden><div class=cols><section><h2>Lead agent</h2><p id=policy></p><p id=progress></p><div id=result></div><div id=accuracy></div><p>Win rate counts positive net outcomes. Research breakouts use fixed exits. Paper trades include portfolio limits, trailing stops and partial exits.</p><p>Training requires 30 labelled days and 200 outcomes. Forward results must pass review before activation.</p><button id=approve disabled>Approve next session</button> <button id=rollback disabled>Use rules next session</button></section><section><h2>Signal quality</h2><p>Ranking score · not a win probability</p><div id=weights></div></section></div></div>
 <div data-view=Readiness hidden><section><h2>Session readiness</h2><div id=ready></div></section><section><h2>Account limits</h2><div id=limits></div></section></div>
@@ -33,7 +35,7 @@ function health(h){
 function line(id,left,right){let d=document.createElement('div'),b=document.createElement('b');d.className='line';d.textContent=left;b.textContent=right;d.append(b);$(id).append(d)}
 const groups=['Nifty 50','Bank Nifty','Sensex','Equities'],names=['NIFTY 50','BANK NIFTY','SENSEX','RELIANCE','HDFCBANK','ICICIBANK','TCS','INFY','BHARTIARTL','SBIN','ITC','LT','KOTAKBANK','NIFTYBEES','BANKBEES','SENSEXETF']
 let group=-1,filter='All'
-const category=i=>i<3?i:i>=13?i-13:3
+const category=i=>i==='mcx'?4:i<3?i:i>=13?i-13:3
 const matches=i=>group===-1||group===category(i)
 function child(parent,tag,text,cls=''){const n=document.createElement(tag);n.textContent=text;n.className=cls;parent.append(n);return n}
 function view(v){
@@ -50,9 +52,12 @@ for(const [k,v] of Object.entries({'Starting equity':'₹1,00,000','Risk per ent
 function links(){
  const vertical=matchMedia('(max-width:680px)').matches
  for(const s of document.querySelectorAll('.links')){
-  s.setAttribute('viewBox',vertical?'0 0 300 48':'0 0 140 272');s.setAttribute('preserveAspectRatio','none')
-  s.innerHTML=[0,1,2,3].map(i=>{
-   const d=vertical?'M'+(20+86*i)+' 0 Q150 25 150 48':'M0 '+(29+i*71)+' C65 '+(29+i*71)+' 62 136 140 136'
+  const n=s.classList.contains('flip')?4:groups.length,h=n*71-12
+  s.style.height=vertical?'38px':h+'px'
+  s.setAttribute('viewBox',vertical?'0 0 300 48':'0 0 140 '+h);s.setAttribute('preserveAspectRatio','none')
+  s.innerHTML=Array.from({length:n},(_,i)=>{
+   const y=29.5+i*71
+   const d=vertical?'M'+(20+260*i/(n-1))+' 0 Q150 25 150 48':'M0 '+y+' C65 '+y+' 62 '+h/2+' 140 '+h/2
    return '<path d="'+d+'"/><path class="flow" style="animation-delay:-'+(i*.67)+'s" d="'+d+'"/>'
   }).join('')
  }
@@ -86,28 +91,48 @@ function node(root,i,title,info,click,active){
  const d=child(n,'div','');child(d,'strong',title);child(d,'small',info);n.onclick=click
 }
 function displayBoard(s,live){
- const b=s?.book||{open:[],log:[],count:0,queue:[]},rows=s?.rows||[],q=(b.queue||[]).filter(x=>x.expires>Date.now()&&!b.halt)
+ const hasMCX=groups.length===5,mc=hasMCX?data.mcx:null,contracts=mc?.rows||[]
+ const current=data.day===data.today,eq=current?s?.book:null,cm=mc?.book?.day===data.today?mc.book:null
+ const rows=s?.rows||[],now=mc?.now||Date.now()
  const fresh=x=>live&&x?.t&&Math.abs(Date.now()-x.t)<5000
- const count=rows.filter(fresh).length,hot=rows.filter(x=>fresh(x)&&x.history.length>=30).length
- const unreal=b.open.reduce((v,o)=>v+(o.mark-o.entry)*o.qty,0)
- const today=data?.day===data?.today,locked=b.halt||data?.controls.stop===data?.today
- const display=x=>x==null?'—':'₹'+fmt(x)
+ const mf=x=>mc?.active&&mc.connected&&x.fresh&&Math.abs(now-x.time)<=5000
+ const ec=rows.filter(fresh).length,mcCount=contracts.filter(mf).length,count=ec+mcCount,total=16+contracts.length
+ const hot=rows.filter(x=>fresh(x)&&x.history.length>=30).length+contracts.filter(x=>mf(x)&&x.warm>=30).length
+ const locked=eq?.halt||data.controls.stop===data.today
+ const convert=o=>({...o,i:'mcx',entry:o.entry??o.trigger,mark:o.bid,exiting:o.exitReason,initialStop:o.risk?o.entry-o.risk:o.stop})
+ const open=[...(s?.book.open||[]),...(mc?.book?.open||[]).map(convert)]
+ const logsToday=[...(eq?.log||[]),...(cm?.log||[]).map(convert)].sort((x,y)=>y.closed-x.closed)
+ const q=[...(eq?.queue||[]).filter(x=>x.expires>now&&!locked),...(cm?.armed||[]).filter(x=>x.until>now&&mc.active&&!cm.lock).map(convert)]
+ const stale=o=>o.i==='mcx'?!mc.active||!mc.connected||Math.abs(now-o.time)>5000:!fresh(rows[o.i])
+ const marked=o=>(o.mark-o.entry-.0005*(o.entry+o.mark))*(o.i==='mcx'?o.mult:o.qty)
+ const mtm=list=>(list||[]).reduce((v,o)=>v+marked(o),0)
+ const eqOpen=mtm(eq?.open),mcOpen=mtm(cm?.open?.map(convert))
+ const realised=(eq?.pnl||0)+(cm?.net||0),hasDay=!!(eq||cm),profit=realised+eqOpen+mcOpen
+ const display=x=>x==null?'—':'₹'+fmt(Number(x.toFixed(8)))
+ const previous=(!eq&&s?.book.open.length)||(!cm&&mc?.book?.open.length)
+ const warning=previous?'Prior positions excluded':open.some(stale)?'Stale marks':''
+ const ready=(ec&&!locked)||(mcCount&&!cm?.lock)
+ if(hasMCX){
+  put('health','Equities · '+(ec?ec+' fresh':live?'Waiting for quotes':'Offline')+'  |  MCX · '+(!mc?'Loading':!mc.active?'Disabled':mc.connected?mcCount+' fresh':mc.status))
+  put('latency',mc?.active?'MCX · '+mc.status+(mc.lastFrame?' · last frame '+clock(mc.lastFrame)+' IST':''):'MCX disabled')
+ }
  put('ticker','')
  for(let i=0;i<4;i++){
   const r=rows[i],card=child($('ticker'),'div','')
   child(card,'small',i===3?'NET PAPER P&L':names[i],'cap')
-  child(card,'strong',i===3?display(s?b.pnl+unreal:null):fmt(r?.price),i===3&&s?(b.pnl+unreal<0?'neg':'pos'):'')
-  child(card,'small',i===3?b.open.length+' open · '+b.log.length+' settled':fresh(r)?clock(r.t):r?.t?'Stale · '+clock(r.t):'No quotes')
+  child(card,'strong',i===3?display(hasDay?profit:null):fmt(r?.price),i===3&&hasDay?(profit<0?'neg':'pos'):'')
+  child(card,'small',i===3?warning||open.length+' open · '+logsToday.length+' settled':fresh(r)?clock(r.t):r?.t?'Stale · '+clock(r.t):'No quotes')
  }
- put('guard',!today||!live?'Offline':locked?'Locked':count===0?'Feed stale':hot?'Monitoring':'Warming up')
- put('stage',!count?'Standby':locked?'Paused':b.open.length?'Managing':q.length?'Armed':hot?'Scanning':'Warm-up')
- put('scan',count+' / 16 fresh')
+ put('guard',!count?mc?.active&&mc.connected?'Listening':'Offline':!ready?'Locked':hot?'Monitoring':'Warming up')
+ put('stage',open.length?'Managing':q.length?'Armed':!count?'Standby':!ready?'Paused':hot?'Scanning':'Warm-up')
+ put('scan',count+' / '+total+' fresh')
  put('channels','');put('pipeline','')
  groups.forEach((n,i)=>{
-  const universe=rows.filter((_,j)=>category(j)===i),open=b.open.filter(x=>category(x.i)===i).length
-  node('channels',i,n,open?open+' open':universe.filter(fresh).length+' / '+(i===3?10:2)+' fresh',()=>{group=group===i?-1:i;filter='All';draw()},group===i)
+  const universe=rows.filter((_,j)=>category(j)===i),size=open.filter(x=>category(x.i)===i).length
+  const info=i===4?(!mc?'Loading':!mc.active?'Disabled':!mc.connected?'Connecting':mcCount+' / '+contracts.length+' fresh'):universe.filter(fresh).length+' / '+(i===3?10:2)+' fresh'
+  node('channels',i,n,size?size+' open':info,()=>{group=group===i?-1:i;filter='All';draw()},group===i)
  })
- const queue=q.filter(x=>matches(x.i)),opened=b.open.filter(x=>matches(x.i)),logs=b.log.filter(x=>matches(x.i))
+ const queue=q.filter(x=>matches(x.i)),opened=open.filter(x=>matches(x.i)),logs=logsToday.filter(x=>matches(x.i))
  const items=[...queue.map(x=>[x,'Armed']),...opened.map(x=>[x,'Open']),...logs.map(x=>[x,'Settled'])]
  const narrowed=items.filter(([o,st])=>filter==='All'||filter===st||filter==='Trailing'&&st==='Open'&&o.stop>o.initialStop)
  const trail=opened.filter(o=>o.stop>o.initialStop).length
@@ -120,23 +145,36 @@ function displayBoard(s,live){
  if(!narrowed.length)child($('positions'),'div',count?'No matching setups. Monitoring live quotes.':'Waiting for a fresh feed. Select Feed settings to check your connection.','muted')
  for(const [o,st] of narrowed){
   const card=child($('positions'),'div','','order'),head=child(card,'div','','row')
-  child(head,'strong',names[o.i]+' · '+(o.strategy||'Breakout'))
-  child(head,'small',clock(o.created||o.t)+' IST · '+(o.quality??'—')+' pts')
+  const future=o.i==='mcx'
+  child(head,'strong',(future?'MCX · '+o.name:names[o.i])+' · '+(o.strategy||'Breakout'))
+  child(head,'small',clock(o.created||o.t)+' IST'+(future?' · 1 lot':' · '+(o.quality??'—')+' pts'))
   child(head,'span',st==='Settled'?o.exiting||st:o.exiting?'Exit pending':st==='Open'&&o.stop>o.initialStop?'Trailing':st,st==='Armed'?'tag':'badge')
   const values=child(card,'div','','values')
-  const net=st==='Settled'?o.net:st==='Open'?(o.mark-o.entry)*o.qty+(o.net||0):null
-  for(const [k,v] of [['Entry',fmt(o.entry)],['Stop',fmt(o.stop)],['Target',fmt(o.target)],[o.exit?'Exit':'Mark',fmt(o.exit??o.mark??rows[o.i]?.price)],['Quantity',o.qty??'—'],['P&L',display(net)]])metric(values,k,v)
-  if(st==='Open'&&!fresh(rows[o.i]))child(card,'small','Stale mark · exit requires a fresh bid','neg')
+  const net=st==='Settled'?o.net:st==='Open'?marked(o)+(o.net||0):null
+  for(const [k,v] of [['Entry',fmt(o.entry)],['Stop',fmt(o.stop)],['Target',fmt(o.target)],[o.exit?'Exit':'Mark',fmt(o.exit??o.mark??(future?contracts.find(x=>x.key===o.key):rows[o.i])?.price)],future?['Multiplier','×'+o.mult]:['Quantity',o.qty??'—'],['P&L',display(net)]])metric(values,k,v)
+  if(st==='Open'&&stale(o))child(card,'small','Stale mark · exit requires a fresh bid','neg')
  }
- put('pnl',display(s?b.pnl:null));put('summary',s?data.day+' · '+b.count+' of 5 daily entries':'No recorded session')
+ put('pnl',display(hasDay?realised:null))
+ put('summary',data.today+' IST · '+(warning||'Estimated costs included'))
  put('account','')
- for(const [k,v] of [['Open P&L',display(s?unreal:null)],['Equity',display(s?100000+b.pnl+unreal:null)],['Open positions',b.open.length+' / 2'],['Pending',q.length]])line('account',k,v)
+ line('account','Equities net',display(eq?eq.pnl+eqOpen:null))
+ if(hasMCX)line('account','MCX net',display(cm?cm.net+mcOpen:null))
+ line('account','Open P&L',display(hasDay?eqOpen+mcOpen:null))
+ line('account','Net paper P&L',display(hasDay?profit:null))
+ line('account','Open positions',open.length+' · '+q.length+' pending')
+ line('account','Equity entries',(eq?.count||0)+' / 5')
+ if(hasMCX)line('account','MCX entries',(cm?.count||0)+' / 5')
  put('decisions','')
- const history=(s?.recent||[]).filter(x=>matches(x[1]))
+ const history=(current?s?.recent||[]:[]).filter(x=>matches(x[1])).map(([t,i,a,r])=>[t,names[i],a,r])
+ if(mc&&matches('mcx')){
+  for(const r of contracts)if(r.time&&r.reason)history.push([r.time,r.name,'MCX',r.reason])
+  for(const [o,st] of items)if(o.i==='mcx')history.push([o.closed||o.created,o.name,st,o.exiting||o.strategy])
+ }
  if(!history.length)child($('decisions'),'div','No matching decisions yet.','muted')
- for(const [t,i,action,reason] of history)line('decisions',clock(t)+' · '+names[i],action+' · '+reason)
+ for(const [t,name,action,reason] of history.sort((a,b)=>b[0]-a[0]).slice(0,24))line('decisions',clock(t)+' · '+name,action+' · '+reason)
  put('ready','')
- for(const [k,v] of [['Cloud sync',live?'Connected':'Offline'],['Fresh instruments',count+' / 16'],['30-bar history and fresh tick',hot+' / 16'],['Risk lock',locked?b.lockReason||'Locked':'Clear'],['Execution','Paper only']])line('ready',k,v)
+ for(const [k,v] of [['Equity sync',live?'Connected':'Offline'],['Fresh instruments',count+' / '+total],['30-bar history and fresh tick',hot+' / '+total],['Equity risk lock',locked?eq?.lockReason||'Locked':'Clear'],['Execution','Paper only']])line('ready',k,v)
+ if(mc)line('ready','MCX',mc.book?.lock||mc.status)
  put('watch','')
  names.forEach((n,i)=>{
   const r=rows[i],btn=child($('watch'),'button',n)
@@ -167,14 +205,18 @@ function draw(){
  put('accuracy','')
  const rate=(w,n)=>n&&Number.isFinite(w)?w+'/'+n+' · '+(100*w/n).toFixed(1)+'%':'No measured results'
  const log=s?.book?.log||[]
- line('accuracy','Paper wins · '+(day||'latest session'),rate(log.filter(o=>o.net>0).length,log.length))
- line('accuracy','Holdout wins',rate(m?.report?.wins,m?.report?.accepted))
- line('accuracy','Forward shadow wins',rate(m?.shadow?.wins,m?.shadow?.accepted))
+ line('accuracy','Equity wins · '+(day||'latest session'),rate(log.filter(o=>o.net>0).length,log.length))
+ if(data.mcx?.book){
+  const b=data.mcx.book
+  line('accuracy','MCX wins · '+b.day,rate(b.log.filter(o=>o.net>0).length,b.log.length))
+ }
+ line('accuracy','Equity holdout wins',rate(m?.report?.wins,m?.report?.accepted))
+ line('accuracy','Equity forward shadow wins',rate(m?.shadow?.wins,m?.shadow?.accepted))
  $('journal').hidden=!s
  displayBoard(s,online)
  if(!s)return
  $('journal').href='/session?day='+day
- if(s.health)health(s.health)
+ if(s.health&&!data.mcx?.active)health(s.health)
  const r=s.rows[+$('pick').value],a=r.history
  if(!localQuote?.())put('quote',fmt(r.price)+' · '+(!r.t?'Waiting':clock(r.t)+(Date.now()-r.t>15000?' · stale':'')))
  const lo=Math.min(...a),hi=Math.max(...a)

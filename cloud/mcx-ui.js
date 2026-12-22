@@ -43,7 +43,7 @@ $('mcxToggle').onclick=async()=>{
   const r=await fetch('/mcx',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action}),signal:AbortSignal.timeout(28000)})
   const m=await r.json()
   if(!r.ok)mcxError=m?.status||'Change failed · HTTP '+r.status
-  else{mcxData=m;mcxAt=Date.now()}
+  else{mcxData=m;mcxAt=Date.now();data.mcx=m;draw()}
  }catch{mcxError='Change unconfirmed. Refresh to check the saved state.'}
  finally{mcxBusy=false;drawMcx()}
 }

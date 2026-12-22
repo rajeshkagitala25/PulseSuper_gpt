@@ -23,7 +23,8 @@ with sync_playwright() as p:
     t.get_by_role('button',name=name,exact=True).click()
     assert t.evaluate('document.documentElement.scrollWidth')<=w,(name,w)
    if kind.startswith('standalone'):
-    t.get_by_role('button',name='MCX ticks').click()
+    assert t.locator('#mcxLink').count()==0
+    t.get_by_role('button',name='MCX',exact=True).click()
     t.get_by_role('button',name='Enable MCX').click()
     t.get_by_text('Test future').wait_for()
     assert t.locator('#mcxCount').inner_text()=='1 live updates'
@@ -42,5 +43,33 @@ with sync_playwright() as p:
    t.get_by_role('button',name='Open',exact=True).click()
    assert t.locator('#positions .order').count()==2
    assert t.evaluate('document.documentElement.scrollWidth')<=w
+   if kind.startswith('standalone'):
+    ts=int(time.time()*1000)
+    future=dict(name='CRUDEOILM FUT',key='MCX_FO|1',strategy='Breakout',entry=6000,bid=6010,risk=20,stop=6007,target=6040,time=ts,created=ts,mult=10)
+    book=dict(day=state['today'],open=[future],armed=[dict(future,name='GOLDPETAL',until=ts+60000)],log=[dict(future,exit=5990,closed=ts,net=-160)],net=-160,count=2)
+    state['mcx']=dict(now=ts,active=True,connected=True,status='Listening',book=book,rows=[dict(key=future['key'],name=future['name'],time=ts,count=5,fresh=True,price=6010,warm=30)])
+    state['snapshot']['book']['pnl']=20
+    t.reload();t.locator('#channels button').nth(4).wait_for()
+    t.locator('#positions .order').nth(4).wait_for()
+    assert t.locator('#channels button').count()==5
+    assert t.locator('.links').first.locator('.flow').count()==5
+    assert '₹-91.06' in t.locator('#ticker').inner_text(),t.locator('#ticker').inner_text()
+    assert '₹-120.05' in t.locator('#account').inner_text()
+    t.locator('#channels button').nth(4).click()
+    assert t.locator('#positions .order').count()==3
+    assert 'RELIANCE' not in t.locator('#positions').inner_text()
+    t.locator('#filters').get_by_text('Trailing',exact=True).click()
+    assert t.locator('#positions .order').count()==1
+    assert '×10' in t.locator('#positions').inner_text()
+    assert t.evaluate('document.documentElement.scrollWidth')<=w
+    state.update(day='2026-12-21');state['snapshot']['book']['open']=[]
+    t.reload();t.locator('#positions .order').first.wait_for()
+    assert '₹-120.05' in t.locator('#ticker').inner_text()
+    state.update(snapshot=None)
+    t.reload();t.locator('#positions .order').first.wait_for()
+    assert '₹-120.05' in t.locator('#ticker').inner_text()
+    assert '1/1' not in t.locator('#accuracy').inner_text()
+    assert '0/1' in t.locator('#accuracy').text_content()
+    assert t.evaluate('document.documentElement.scrollWidth')<=w
    assert not errors,errors
    t.close()

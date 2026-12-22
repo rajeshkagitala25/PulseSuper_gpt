@@ -7,9 +7,9 @@ const html=read('cloud/mobile.html').replace(/<section id=setup>.*?<\/section>/s
  .replace('<div data-view=Markets',()=>read('cloud/mcx.html')+'<div data-view=Markets')
  .replace("'Markets','Model'","'Markets','MCX','Model'")
  .replace('>Stop entries<','>Stop equities<')
- .replace('<div class=bar>','<div class=bar><button id=mcxLink>MCX ticks</button>')
- .replace('let data,localQuote=null',()=> "let data,localQuote=null\n"+read('cloud/mcx-ui.js')+"\n$('mcxLink').onclick=()=>view('MCX')\n")
- .replace("draw()}catch","draw();updateMcx(data.mcx);put('cloudStatus',data.runner+' · Weekdays 09:00–15:35 IST. This tab can close.')}catch")
+ .replace("'Sensex','Equities']","'Sensex','Equities','MCX']")
+ .replace('let data,localQuote=null',()=> "let data,localQuote=null\n"+read('cloud/mcx-ui.js')+"\n")
+ .replace("draw()}catch","updateMcx(data.mcx);data.mcx=mcxData;draw();put('cloudStatus',data.runner+' · Weekdays 09:00–15:35 IST. This tab can close.')}catch")
  .replace('refresh();setInterval',`$('verify').onclick=async()=>{
  $('verify').disabled=true;put('verification','Checking V3 authorisation and socket…')
  try{const r=await fetch('/verify',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})
