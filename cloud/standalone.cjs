@@ -19,7 +19,7 @@ refresh();setInterval`)
 const init=section('const prior=await api',' const feed=spawn').replace('if(saved)book.restore(saved.book)',`if(saved){
  book.restore(saved.book)
  if(saved.bars)for(const [k,v] of saved.bars)bars.set(k,v)
- }`).replace('const snapshot={rows,book','const snapshot={health:meter.summary(),bars:[...bars].map(([k,b])=>[k,{...b,a:b.a.slice(-60),vol:b.vol.slice(-12)}]),rows,book')
+ }`).replace('const snapshot={rows,book','const snapshot={health:meter.summary(),bars:[...bars].map(([k,b])=>[k,{...b,a:b.a.slice(-120),vol:b.vol.slice(-12)}]),rows,book')
 const result=`const html=${JSON.stringify(html)}
 const schema=${JSON.stringify(read('drizzle/0000_sessions.sql').replaceAll('CREATE TABLE ','CREATE TABLE IF NOT EXISTS ').split('--> statement-breakpoint'))}
 const wire=${wrap('cloud/quotes.cjs')},baseEngine=${wrap('dist/engine.js')},ml=${wrap('cloud/model.cjs')}, {FeedHealth}=${wrap('cloud/latency.cjs')}

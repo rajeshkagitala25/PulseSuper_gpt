@@ -21,6 +21,7 @@ function drawMcx(){
    const card=child($('mcxBook'),'div','','order')
    child(card,'strong',o.name+' · '+(o.closed?'Closed':o.entry?'Open':'Armed'))
    child(card,'div','Entry '+fmt(o.entry??o.trigger)+' · SL '+fmt(o.stop)+' · Target '+fmt(o.target))
+   if(o.plan)child(card,'small','KNN · '+o.plan.samples+' matches · support '+fmt(o.plan.support)+' · volatility '+fmt(o.plan.vol))
    child(card,'small',o.strategy+' · '+(o.exitReason||'')+(o.closed?' · Exit '+fmt(o.exit)+' · ₹'+fmt(o.net):o.entry?' Bid '+fmt(o.bid):'Waiting for next ask'))
   }
  }

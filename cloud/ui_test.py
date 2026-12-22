@@ -10,6 +10,10 @@ with sync_playwright() as p:
    state={'today':'2026-12-22','controls':{},'snapshot':None,'model':None,'active':None,'runner':'Offline','mcx':{'active':False,'now':1,'rows':[]}}
    def handle(r):
     if r.request.url.endswith('/'):r.fulfill(body=html,content_type='text/html')
+    elif r.request.url.endswith('/control'):
+     change=r.request.post_data_json
+     state['controls'][change['name']]=change['value']
+     r.fulfill(json={'ok':True})
     elif r.request.url.endswith('/mcx'):
      now=int(time.time()*1000)
      state['mcx']={'active':r.request.post_data_json['action']=='start','status':'Test','now':now,'rows':[{'name':'Test future','time':now,'price':100,'count':1,'fresh':True}]}
@@ -21,6 +25,14 @@ with sync_playwright() as p:
    if errors:raise Exception(errors)
    for name in ['Markets','Model','Readiness','Settings','Orchestrator']:
     t.get_by_role('button',name=name,exact=True).click()
+    if name=='Readiness':
+     panel=t.locator('#limits')
+     assert all(x in panel.inner_text() for x in ['₹5,00,000','Unlimited','15:15','15:30'])
+     t.locator('#toggleLimits').click()
+     panel.get_by_text('₹500',exact=True).wait_for()
+     t.locator('#toggleLimits').click()
+     panel.get_by_text('Unlimited',exact=True).first.wait_for()
+     assert state['controls']['limits']=='unlimited'
     assert t.evaluate('document.documentElement.scrollWidth')<=w,(name,w)
    if kind.startswith('standalone'):
     assert t.locator('#mcxLink').count()==0

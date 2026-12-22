@@ -1,5 +1,6 @@
 const assert=require('node:assert/strict'),{Book,analyse}=require('./dist/engine')
 let b=new Book(),s=analyse(Array.from({length:30},(_,i)=>100+i))
+b.setLimits(true)
 assert.equal(s.score,100)
 b.tick(0,129,1,s,false);assert.equal(b.count,0)
 b.tick(0,129,1,s);b.tick(0,150,1,s);assert.equal(b.open.length,1)

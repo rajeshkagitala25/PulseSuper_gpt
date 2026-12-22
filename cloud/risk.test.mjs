@@ -56,6 +56,7 @@ test('emergency stop exits both instruments on fresh bids despite entry block',(
 })
 test('loss streak, cash limits and cooldown are shared',()=>{
  const b=new Book(),s={score:100,entry:100,stop:99,target:102,askSize:1}
+ b.setLimits(true)
  for(const i of [3,4,5]){b.tick(i,100,1,s);b.tick(i,98,2)}
  assert.equal(b.halt,true)
  const small=new Book();small.tick(3,200000,5,{...s,entry:200000,stop:199999})

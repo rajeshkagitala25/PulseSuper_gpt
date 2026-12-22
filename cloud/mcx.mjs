@@ -98,6 +98,7 @@ async function maintainMcx(desk){
    if(t-m.connectedAt>30000)m.attempts=0
    if(m.book.day!==day(t)&&!m.book.open.length)return
    try{
+    m.book.capped=desk.capped
     mcxUpdate(m.rows,new Uint8Array(event.data),t,(r,q,frame)=>{
      if(mcxPaper(m.book,r,q,frame))saveMcx(desk)
     })

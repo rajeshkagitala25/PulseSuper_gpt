@@ -65,9 +65,9 @@ function observe(state,e,shadow){
   else if(t>o.last){
    o.last=t
    if(!o.fill){
-    if(ask<o.entry||ask>o.entry*1.001||m>=885){delete state.pending[i];state.dropped++}
+    if(ask<o.entry||ask>o.entry*1.001||m>=915){delete state.pending[i];state.dropped++}
     else o.fill=ask
-   }else if(bid>=o.target||bid<=o.stop||m>=910){
+   }else if(bid>=o.target||bid<=o.stop||m>=930){
     state.samples.push({...o,end:t,r:(bid-o.fill-(bid+o.fill)*.0005)/(o.fill-o.stop)})
     delete state.pending[i]
    }
@@ -76,7 +76,7 @@ function observe(state,e,shadow){
  if(!s)return
  const x=features(s,bid,ask),p=shadow&&x?predict(shadow.weights,x):null
  state.decisions.push([t,i,s.action,s.reason,p,s.entry,s.stop,s.target])
- if(!x||state.pending[i]||m>=885||!s.votes[3])return
+ if(!x||state.pending[i]||m>=915||!s.votes[3])return
  state.pending[i]={t,last:t,i,x,day:day(t),entry:s.entry,target:s.target,stop:s.stop,eligible:s.eligible,p,version:shadow?.version||null}
 }
 module.exports={features,predict,fit,train,observe,day,stats}

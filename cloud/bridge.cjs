@@ -42,15 +42,20 @@ async function session(date){
  const {model,progress}=await learn(date)
  const prior=await api('/state')
  const same=prior.day===date
- if(!same&&prior.snapshot?.book.open.length)throw Error('Unresolved prior position')
+ if(!same&&prior.snapshot?.book.open.length){
+  book.open=prior.snapshot.book.open.map(o=>({...o,carried:true,exiting:'Prior close pending'}))
+ }
  const old=same?await api('/session?day='+date):null
  const saved=old?JSON.parse(old.snapshot):null
  if(saved)book.restore(saved.book)
  engine.active=saved?saved.active:prior.active
- if(prior.controls.stop===date)book.halt=true
+ book.setLimits(prior.controls.limits==='capped')
+ if(prior.controls.stop===date)book.userStop=book.halt=true
  const state={samples:old?JSON.parse(old.samples):[],decisions:old?JSON.parse(old.decisions):[],pending:{},dropped:(saved?.dropped||0)+(saved?.pendingCount||0)}
  let previous=old?.updated||0,ok=0,sent=-1
  async function sync(){
+  const now=Date.now()
+  if(day(now)===date&&Math.floor(now/60000+330)%1440>=930)book.closeSession(now)
   const rows=names.map((name,i)=>{
    const b=bars.get(i)
    return {name,t:book.last[i],price:b?.p,history:b?.a.slice(-60)||[],signal:b?.signal}
@@ -61,7 +66,8 @@ async function session(date){
   const result=await api('/sync',{previous,day:date,snapshot,...(size!==sent?{samples:state.samples,decisions:state.decisions}:{})})
   sent=size
   previous=result.updated;ok=Date.now()
-  if(result.controls.stop===date)book.halt=true
+  book.setLimits(result.controls.limits==='capped')
+  if(result.controls.stop===date)book.userStop=book.halt=true
  }
  await sync()
  const feed=spawn('python',['-u','feed.py','--session'],{env:{PATH:process.env.PATH,UPSTOX_ANALYTICS_TOKEN:process.env.UPSTOX_ANALYTICS_TOKEN},stdio:['ignore','pipe','inherit']})

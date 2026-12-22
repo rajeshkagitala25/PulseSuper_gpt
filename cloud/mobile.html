@@ -19,8 +19,8 @@
 <div class=cols><section><div class=row><h2>Decision journal</h2><a id=journal href="/session" download="session.json" hidden>Equity session ↓</a></div><div id=decisions></div></section>
 <section><h2>Paper account</h2><p>Realised P&amp;L · today</p><div id=pnl class=amount>—</div><p id=summary>No session yet</p><div id=account></div></section></div></div>
 <div data-view=Markets hidden><div class=cols><section><div class=row><h2>Market structure</h2><select id=pick aria-label="Instrument"></select></div><p id=quote>Waiting for live quotes</p><div id=chart></div><p id=reason></p><div id=checks></div></section><section><h2>Watchlist</h2><div id=watch></div></section></div></div>
-<div data-view=Model hidden><div class=cols><section><h2>Lead agent</h2><p id=policy></p><p id=progress></p><div id=result></div><div id=accuracy></div><p>Win rate counts positive net outcomes. Research breakouts use fixed exits. Paper trades include portfolio limits, trailing stops and partial exits.</p><p>Training requires 30 labelled days and 200 outcomes. Forward results must pass review before activation.</p><button id=approve disabled>Approve next session</button> <button id=rollback disabled>Use rules next session</button></section><section><h2>Signal quality</h2><p>Ranking score · not a win probability</p><div id=weights></div></section></div></div>
-<div data-view=Readiness hidden><section><h2>Session readiness</h2><div id=ready></div></section><section><h2>Account limits</h2><div id=limits></div></section></div>
+<div data-view=Model hidden><div class=cols><section><h2>Lead agent</h2><p id=policy></p><p id=progress></p><div id=result></div><div id=accuracy></div><p>Win rate counts positive net outcomes. Research breakouts use the original proposed levels. Paper trades include portfolio limits, trailing stops and partial exits.</p><p>Training requires 30 labelled days and 200 outcomes. Forward results must pass review before activation.</p><button id=approve disabled>Approve next session</button> <button id=rollback disabled>Use rules next session</button></section><section><h2>Exit model</h2><p>Eight similar price patterns from this instrument estimate the next eight minutes of downside and upside. Recent lows and volatility inform the stop. The trade can stay open longer than eight minutes. Estimates use closed bars and have no verified win rate.</p><h2>Signal quality</h2><p>Ranking score · not a win probability</p><div id=weights></div></section></div></div>
+<div data-view=Readiness hidden><section><h2>Session readiness</h2><div id=ready></div></section><section><h2>Account limits</h2><div id=limits></div><button id=toggleLimits disabled>Loading limits…</button><p>Paper only. This setting stays saved until you change it. Available cash, quote depth, exposure checks and manual stops still apply.</p><p>At 15:30 the equity market may have no bids left. An unfilled exit stays pending until a fresh bid arrives.</p></section></div>
 <div data-view=Settings hidden>
 <section id=setup><h2>Upstox V3 · Full feed</h2><p>Keep this tab visible and your phone awake. Closing it stops the mobile feed. Use the read-only Analytics Token or a standard Upstox session token. Only feed authorisation is requested. Connect live feed checks access and starts paper trading. Verify broker only tests the connection. If the browser socket fails, the server retries through a relay. Tokens are not saved.</p><input id=secret type=password autocomplete=off placeholder="Upstox token" aria-label="Upstox token"><nav><button id=verify>Verify broker</button><button id=connect>Connect live feed</button><button id=train>Review training</button></nav><p id=phoneStatus role=status></p><a href="https://github.com/rajeshkagitala25/PulseSuper_gpt/blob/main/CLOUD.md">View cloud setup ↗</a> · <a href="https://github.com/rajeshkagitala25/PulseSuper_gpt/blob/main/UNATTENDED.md">Run with phone closed ↗</a></section>
 </div><footer>All times IST · Paper fills depend on fresh quotes and available depth. No real orders.</footer></main>
@@ -48,7 +48,16 @@ view('Orchestrator')
 $('launch').onclick=()=>view('Settings')
 names.forEach((n,i)=>$('pick').add(new Option(n,i)))
 for(const [k,v] of Object.entries({'Path efficiency':30,'Market breadth':20,'Relative volume':20,'Spread':15,'Trend slope':15}))line('weights',k,v+' pts')
-for(const [k,v] of Object.entries({'Starting equity':'₹1,00,000','Risk per entry':'₹500','Concurrent / daily cap':'2 / 5','Loss lock':'₹1,500 or 3 losses','New orders until':'14:45','Start closing':'15:10','Entry validity':'15 seconds','Entry spread cap':'10 bps'}))line('limits',k,v)
+function renderLimits(capped){
+ put('limits','')
+ const rules={'Starting equity per account':'₹5,00,000','Risk per entry':capped?'₹500':'Unlimited','Daily entries':capped?'5':'Unlimited','Loss lock':capped?'₹1,500 or 3 losses':'Off','Concurrent positions per book':'2','Equity entry cutoff':'15:15 IST','Equity closure starts':'15:30 IST'}
+ if(groups.length===5)Object.assign(rules,{'MCX entry cutoff':'22:30 IST','MCX closure starts':'22:50 IST'})
+ Object.assign(rules,{'Stop and target':'8 nearest patterns + volatility','Entry validity':'15 seconds','Entry spread cap':'10 bps'})
+ for(const [k,v] of Object.entries(rules))line('limits',k,v)
+ put('toggleLimits',capped?'Remove paper risk and daily limits':'Restore ₹500 risk, 5 entries and loss lock')
+ $('toggleLimits').disabled=data.today==='pending'
+}
+$('toggleLimits').onclick=()=>control('limits',data.controls.limits==='capped'?'unlimited':'capped')
 function links(){
  const vertical=matchMedia('(max-width:680px)').matches
  for(const s of document.querySelectorAll('.links')){
@@ -152,6 +161,8 @@ function displayBoard(s,live){
   const values=child(card,'div','','values')
   const net=st==='Settled'?o.net:st==='Open'?marked(o)+(o.net||0):null
   for(const [k,v] of [['Entry',fmt(o.entry)],['Stop',fmt(o.stop)],['Target',fmt(o.target)],[o.exit?'Exit':'Mark',fmt(o.exit??o.mark??(future?contracts.find(x=>x.key===o.key):rows[o.i])?.price)],future?['Multiplier','×'+o.mult]:['Quantity',o.qty??'—'],['P&L',display(net)]])metric(values,k,v)
+  if(o.plan)child(card,'small','KNN · '+o.plan.samples+' matches · support '+fmt(o.plan.support)+' · volatility '+fmt(o.plan.vol)+' · estimated down / up '+fmt(o.plan.adverse)+' / '+fmt(o.plan.favourable))
+  if(o.carried)child(card,'small','Prior session exit · waiting for bid','neg')
   if(st==='Open'&&stale(o))child(card,'small','Stale mark · exit requires a fresh bid','neg')
  }
  put('pnl',display(hasDay?realised:null))
@@ -162,8 +173,8 @@ function displayBoard(s,live){
  line('account','Open P&L',display(hasDay?eqOpen+mcOpen:null))
  line('account','Net paper P&L',display(hasDay?profit:null))
  line('account','Open positions',open.length+' · '+q.length+' pending')
- line('account','Equity entries',(eq?.count||0)+' / 5')
- if(hasMCX)line('account','MCX entries',(cm?.count||0)+' / 5')
+ line('account','Equity entries',(eq?.count||0)+(data.controls.limits==='capped'?' / 5':' · uncapped'))
+ if(hasMCX)line('account','MCX entries',(cm?.count||0)+(data.controls.limits==='capped'?' / 5':' · uncapped'))
  put('decisions','')
  const history=(current?s?.recent||[]:[]).filter(x=>matches(x[1])).map(([t,i,a,r])=>[t,names[i],a,r])
  if(mc&&matches('mcx')){
@@ -193,6 +204,7 @@ function displayBoard(s,live){
 
 function draw(){
  const {snapshot:s,updated,model:m,controls:c,today,day}=data
+ renderLimits(c.limits==='capped')
  const age=Date.now()-updated,online=s&&age<20000&&today===day
 
  put('health',!s?'● Awaiting connection':!online?'● Worker offline · last sync '+day+' '+clock(updated):c.stop===today?'● Stop requested':s.book.halt?'● Entries locked':Date.now()-s.last<15000?'● Receiving quotes · '+clock(s.last):'● Worker connected · no fresh quotes')

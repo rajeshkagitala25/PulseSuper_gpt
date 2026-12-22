@@ -74,7 +74,7 @@ export default {async fetch(req,env){
   if(name==='active'&&value!=='rules'){
    const row=await q('SELECT payload FROM models WHERE version=?',value).first()
    if(!row||!JSON.parse(row.payload).approvedForReview)return reply({},409)
-  }else if(!(name==='stop'&&value===today)&&!(name==='active'&&value==='rules'))return reply({},400)
+  }else if(!(name==='limits'&&['capped','unlimited'].includes(value))&&!(name==='stop'&&value===today)&&!(name==='active'&&value==='rules'))return reply({},400)
   await q('INSERT OR REPLACE INTO controls VALUES(?,?)',name,value).run()
   return reply({ok:true})
  }
