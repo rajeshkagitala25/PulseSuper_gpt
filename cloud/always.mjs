@@ -75,6 +75,21 @@ export class PaperDesk{
    if(!capped&&b.lock==='Loss lock')delete b.lock
   }
  }
+ async verifyBroker(){
+   if(this.ws)return reply({message:this.meter.last>Date.now()-5000?'V3 connected · recent market frames received':'Socket connected. Waiting for fresh market frames.'})
+   try{
+    const ws=await openSocket(this.env.UPSTOX_ANALYTICS_TOKEN)
+    try{subscribe(ws)}finally{try{ws.close()}catch{}}
+    return reply({message:'Authorisation and V3 socket passed. Fresh ticks still require an open market.'})
+   }catch(e){return reply({message:safeFailure(e)},502)}
+ }
+ async morningCheck(){
+  const id='preflight/'+day(Date.now())
+  if(this.ctx.storage.sql.exec('SELECT id FROM audit WHERE id=?',id).toArray().length)return
+  const res=await this.verifyBroker()
+  const {message}=await res.json()
+  audit(this,'System','Broker check',{reason:(res.ok?'':'Failed · ')+message},'',2,id)
+ }
  async fetch(req){
   const path=new URL(req.url).pathname
   if(path==='/slack/commands')return slackCommand(this,req)
@@ -88,16 +103,15 @@ export class PaperDesk{
    return reply({message:'Test '+(row?.delivery||'unavailable')+' · One per minute. Search Test to check delivery.'})
   }
   if(path==='/audit'&&req.method==='GET')return auditPage(this,new URL(req.url),req)
-  if(path==='/wake'){await this.wake();return reply({ok:true})}
+  if(path==='/wake'){
+   if(new URL(req.url).searchParams.has('preflight'))await this.morningCheck()
+   else await this.wake()
+   return reply({ok:true})
+  }
   if(path==='/mcx')return mcxControl(this,req)
   if(path==='/verify'){
    if(req.method!=='POST'||req.headers.get('origin')!==new URL(req.url).origin)return reply({},403)
-   if(this.ws)return reply({message:this.meter.last>Date.now()-5000?'V3 connected · recent market frames received':'Socket connected. Waiting for fresh market frames.'})
-   try{
-    const ws=await openSocket(this.env.UPSTOX_ANALYTICS_TOKEN)
-    try{subscribe(ws)}finally{try{ws.close()}catch{}}
-    return reply({message:'Authorisation and V3 socket passed. Fresh ticks still require an open market.'})
-   }catch(e){return reply({message:safeFailure(e)},502)}
+   return this.verifyBroker()
   }
   if(!['/','/state','/control','/session'].includes(path))return reply({},404)
   if(path==='/state'){
@@ -220,11 +234,11 @@ export default {
   if(password.length<24)return invalid('DASHBOARD_PASSWORD is too short.')
   const digest=s=>crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))
   const actual=await digest(req.headers.get('authorization')||''),expected=await digest('Basic '+btoa('owner:'+password))
-  if(!crypto.subtle.timingSafeEqual(actual,expected))return new Response('Authentication required',{status:401,headers:{'x-pulsesuper-build':'slack-4','www-authenticate':'Basic realm="PulseSuper"','cache-control':'no-store'}})
+  if(!crypto.subtle.timingSafeEqual(actual,expected))return new Response('Authentication required',{status:401,headers:{'x-pulsesuper-build':'desk-5','www-authenticate':'Basic realm="PulseSuper"','cache-control':'no-store'}})
   if(new URL(req.url).pathname==='/wake')return reply({},404)
   const headers=new Headers(req.headers);headers.delete('authorization')
   headers.set('x-pulse-bindings',slackPresence(env))
   return stub(env).fetch(new Request(req,{headers}))
  },
- async scheduled(event,env,ctx){ctx.waitUntil(stub(env).fetch('https://internal.invalid/wake').then(r=>r.text()))}
+ async scheduled(event,env,ctx){ctx.waitUntil(stub(env).fetch('https://internal.invalid/wake'+(event.cron==='20 3 * * 1-5'?'?preflight':'')).then(r=>r.text()))}
 }

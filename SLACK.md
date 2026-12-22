@@ -35,10 +35,13 @@ Use plain values with no quotes. Do not share secrets, screenshots of values, bo
 
 | Command | Result |
 | --- | --- |
-| /pulse health or /pulse status | Feed freshness, risk locks and limits |
+| /pulse status | Session, open positions and paper limits |
+| /pulse health | Morning broker probe, socket status, tick age and latency |
 | /pulse positions | Open positions and their current exit levels |
 | /pulse trend nifty or /pulse trend naturalgas | Recently observed bar regime, including stale or warm-up status |
-| /pulse pnl, /pulse accuracy or /pulse report | Today in IST, grouped by ledger. Win rate uses profitable closed trades over all closed trades. |
+| /pulse pnl | Today’s realised paper P&L by ledger |
+| /pulse accuracy | Today’s profitable closed trades divided by all closed trades, with losses and flat results |
+| /pulse report | Combined daily summary |
 | /pulse report weekly | Rolling seven calendar days including today |
 | /pulse explain ID | Latest six audit events for an actual trade reference |
 | /pulse rejected | Recent filtering changes, cancellations and rejections |
@@ -58,3 +61,5 @@ Health changes, operator controls, setup and trade transitions, and weekday repo
 - To disconnect, revoke the webhook in Slack and remove the four Slack runtime settings. Pending queued messages can resume if delivery is re-enabled. Do not repoint the webhook to a different audience with pending messages.
 
 [Slack manifest reference](https://docs.slack.dev/reference/app-manifest/) · [Webhooks](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/) · [Request verification](https://docs.slack.dev/authentication/verifying-requests-from-slack/)
+
+Weekdays at 08:50 IST the Worker checks Upstox V3 access and posts the result. Check /pulse health after 09:15 for live tick freshness. A broker check alone does not prove live data. An expired or revoked token requires manual replacement in Cloudflare.

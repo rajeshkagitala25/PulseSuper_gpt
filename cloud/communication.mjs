@@ -21,7 +21,7 @@ function slackDiagnostics(d,req){
  const worker=req.headers.get('x-pulse-bindings'),desk=slackPresence(d.env)
  const missing=bits=>slackKeys.filter((k,i)=>bits[i]!=='1').join(', ')||'none'
  const edge=/^[01]{4}$/.test(worker||'')?missing(worker):'unknown'
- return 'slack-4 · Missing in Worker — '+edge+' · Missing in runner — '+missing(desk)
+ return 'desk-5 · Missing in Worker — '+edge+' · Missing in runner — '+missing(desk)
 }
 function auditInit(d){
  const sql=d.ctx.storage.sql
@@ -182,7 +182,7 @@ function savedEquity(d){
  const row=d.ctx.storage.sql.exec('SELECT snapshot FROM sessions ORDER BY day DESC LIMIT 1').toArray()[0]
  return row?JSON.parse(row.snapshot):{}
 }
-function ledgerReport(d,days,only){
+function ledgerReport(d,days,only,mode){
  const now=Date.now(),today=day(now),from=day(now-86400000*(days-1)),sql=d.ctx.storage.sql
  return [days===1?today:from+' to '+today,...(only?[only]:['Equity','MCX']).map(segment=>{
   const eq=segment==='Equity',books=new Map()
@@ -193,17 +193,37 @@ function ledgerReport(d,days,only){
   if(live&&key>=from&&key<=today)books.set(key,live)
   const a=[...books.values()],log=a.flatMap(b=>b.log),wins=log.filter(o=>o.net>0).length
   const net=a.reduce((n,b)=>n+(eq?b.pnl:b.net),0)
+  if(mode==='accuracy'){
+   const losses=log.filter(o=>o.net<0).length
+   return segment+' · '+(!log.length?'No closed trades · win rate unmeasured':
+    wins+' wins · '+losses+' losses · '+(log.length-wins-losses)+' flat · '+(wins/log.length*100).toFixed(1)+'% win rate')
+  }
+  if(mode==='pnl')return segment+' · '+(a.length?'₹'+net.toFixed(2)+' realised · '+(books.get(today)?.open.length||0)+' open':'No session')
   return segment+' · '+(!a.length?'No session':a.reduce((n,b)=>n+b.count,0)+' entries · '+log.length+' closed · '+wins+' wins · '+
    (log.length?(wins/log.length*100).toFixed(1)+'% win rate':'win rate unmeasured')+' · realised ₹'+net.toFixed(2)+' · '+(books.get(today)?.open.length||0)+' open today')
  })].join('\n')
 }
 function queryDesk(d,text){
  const sql=d.ctx.storage.sql,cmd=text.toLowerCase(),now=Date.now()
- if(['health','status'].includes(cmd))return ['Equity','MCX'].map(k=>{
-  const v=feedState(d,k,now)
-  return [k,v.status,v.reason,v.open+' open',v.lock,v.ageMs!=null?'last '+v.ageMs+' ms ago':'',v.p95!=null?'p95 '+v.p95+' ms':''].filter(Boolean).join(' · ')
- }).join('\n')+'\nPaper limits '+(d.capped?'capped':'unlimited')+(d.auditFault?' · audit degraded':'')
- if(['pnl','accuracy','report','report daily','report weekly'].includes(cmd))return ledgerReport(d,cmd==='report weekly'?7:1)
+ if(cmd==='status'){
+  const eq=d.engine?.book||savedEquity(d).book,mcx=d.mcx?.book
+  return ['Desk status · '+istTime(now),
+   'Equity · '+(sessionWindow(now)?d.status:'Outside session')+' · '+(eq?.open.length||0)+' open'+(eq?.userStop&&d.engine?' · stopped':''),
+   'MCX · '+(d.mcx?.active?'listener enabled':'disabled')+' · '+(mcx?.open.length||0)+' open',
+   'Paper limits '+(d.capped?'capped':'unlimited')+' · max 2 positions per book'].join('\n')
+ }
+ if(cmd==='health'){
+  const check=sql.exec("SELECT detail FROM audit WHERE id=?",'preflight/'+day(now)).toArray()[0]
+  return ['Feed health · '+istTime(now),'Morning check · '+(check?JSON.parse(check.detail).reason:'No result today'),...['Equity','MCX'].map(k=>{
+   const v=feedState(d,k,now),connected=k==='Equity'?d.ws:d.mcx?.ws
+   const seconds=Math.max(0,Math.floor(v.ageMs/1000))
+   const age=seconds>=3600?Math.floor(seconds/3600)+'h '+Math.floor(seconds%3600/60)+'m':seconds>=60?Math.floor(seconds/60)+'m '+seconds%60+'s':seconds+'s'
+   return [k,v.status,connected?'socket connected':'socket offline',v.reason!==v.status?v.reason:'',v.ageMs!=null?'last tick '+age+' ago':'no ticks observed',v.p95!=null?'p95 '+v.p95+' ms':'',v.lock].filter(Boolean).join(' · ')
+  }),d.auditFault?'Audit degraded':''].filter(Boolean).join('\n')
+ }
+ if(cmd==='accuracy')return 'Closed paper trades · '+ledgerReport(d,1,null,cmd)
+ if(cmd==='pnl')return 'Realised P&L excluding open marks · '+ledgerReport(d,1,null,cmd)
+ if(['report','report daily','report weekly'].includes(cmd))return 'Paper report · '+ledgerReport(d,cmd==='report weekly'?7:1)
  if(cmd==='positions'){
   const eq=d.engine?.book||savedEquity(d).book
   return [...(eq?.open||[]),...(d.mcx?.book.open||[])].map(o=>[tradeRef(o),o.name||names[o.i],'entry '+o.entry,'stop '+o.stop,'target '+o.target,

@@ -157,3 +157,38 @@ test('Workers-compatible Slack transport refuses redirects without disclosure or
  assert.equal(JSON.parse(events()[0].detail).transport,'HTTP 307 · redirect blocked')
  assert.doesNotMatch(JSON.stringify(events()),/private response|example.invalid/)
 })
+test('Overnight Slack commands distinguish status, socket age, realised net, win rate and summary',async t=>{
+ const {d,advance,command}=fixture(t)
+ advance(-9*3600000)
+ d.mcx={active:true,ws:{},rows:[{processed:Date.now()-5555683}],book:newPaper(Date.now())}
+ const replies=[]
+ for(const cmd of ['status','health','pnl','accuracy','report'])replies.push((await (await command(cmd)).json()).text)
+ assert.equal(new Set(replies).size,5)
+ assert.doesNotMatch(replies[0],/Outside session · Outside session/)
+ assert.match(replies[1],/1h 32m ago/)
+ assert.match(replies[2],/₹0.00 realised/)
+ assert.match(replies[3],/win rate unmeasured/)
+ d.mcx.book.log=[{net:1},{net:0},{net:-1}]
+ assert.match(queryDesk(d,'accuracy'),/1 wins · 1 losses · 1 flat · 33.3%/)
+})
+test('08:50 IST scheduled broker probe closes temporary socket and reports once without starting a ledger',async t=>{
+ const {env,d,events,advance}=fixture(t)
+ advance(-100*60000)
+ env.UPSTOX_ANALYTICS_TOKEN='fixture'
+ let closed=0,subscribed=0,pending
+ env.DESK.get=()=>({fetch:url=>d.fetch(new Request(url))})
+ t.mock.method(globalThis,'fetch',async url=>String(url).includes('api.upstox.com')?Response.json({data:{authorized_redirect_uri:'wss://stream.upstox.com/probe'}}):
+  {webSocket:{accept(){},send(){subscribed++},close(){closed++}}})
+ const cron=JSON.parse(readFileSync('wrangler.jsonc','utf8')).triggers.crons.find(x=>x==='20 3 * * 1-5')
+ assert.ok(cron)
+ for(let n=0;n<2;n++){
+  await worker.scheduled({cron},env,{waitUntil(p){pending=p}})
+  await pending
+ }
+ assert.equal(closed,1);assert.equal(subscribed,1);assert.equal(events().length,1)
+ assert.match(queryDesk(d,'health'),/socket passed/)
+ assert.equal(d.engine,undefined);assert.equal(d.mcx,undefined)
+ advance(86400000);delete env.UPSTOX_ANALYTICS_TOKEN
+ await d.morningCheck()
+ assert.match(queryDesk(d,'health'),/Failed · Missing UPSTOX/)
+})
