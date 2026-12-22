@@ -11,8 +11,8 @@ const html=read('cloud/mobile.html').replace(/<section id=setup>.*?<\/section>/s
  put('verification',(await r.json()).message||'Verification failed')}catch{put('verification','Verification failed')}
  finally{$('verify').disabled=false}}
 refresh();setInterval`)
-const init=section('const prior=await api',' const feed=spawn').replace('if(saved)Object.assign(book,saved.book)',`if(saved){
- Object.assign(book,saved.book)
+const init=section('const prior=await api',' const feed=spawn').replace('if(saved)book.restore(saved.book)',`if(saved){
+ book.restore(saved.book)
  if(saved.bars)for(const [k,v] of saved.bars)bars.set(k,v)
  }`).replace('const snapshot={rows,book','const snapshot={health:meter.summary(),bars:[...bars].map(([k,b])=>[k,{...b,a:b.a.slice(-60),vol:b.vol.slice(-12)}]),rows,book')
 const result=`const html=${JSON.stringify(html)}

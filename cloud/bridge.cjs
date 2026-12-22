@@ -45,7 +45,7 @@ async function session(date){
  if(!same&&prior.snapshot?.book.open.length)throw Error('Unresolved prior position')
  const old=same?await api('/session?day='+date):null
  const saved=old?JSON.parse(old.snapshot):null
- if(saved)Object.assign(book,saved.book)
+ if(saved)book.restore(saved.book)
  engine.active=saved?saved.active:prior.active
  if(prior.controls.stop===date)book.halt=true
  const state={samples:old?JSON.parse(old.samples):[],decisions:old?JSON.parse(old.decisions):[],pending:{},dropped:(saved?.dropped||0)+(saved?.pendingCount||0)}

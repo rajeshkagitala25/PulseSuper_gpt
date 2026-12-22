@@ -56,6 +56,7 @@ function day(t){return new Date(t+19800000).toISOString().slice(0,10)}
 // reject gaps instead of inventing exits. Every policy sees the same candidate set.
 function observe(state,e,shadow){
  const {i,t,signal:s,bid,ask}=e
+ for(const v of e.transitions||[])state.decisions.push([v.t,v.i,v.action,v.reason,null,v.entry,v.stop,v.target,v.id])
  if(i<3)return
  const m=Math.floor(t/60000+330)%1440
  const o=state.pending[i]

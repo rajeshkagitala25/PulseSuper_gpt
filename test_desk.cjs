@@ -18,6 +18,12 @@ server.listen(0,'127.0.0.1',async()=>{
    input.write(JSON.stringify([i,p,t,p-.01,p,k*100,20,20])+'\n')
   }
  }
+ const first=await read()
+ assert.equal(first.book.open.length,0)
+ assert.ok(first.book.queue.length>=2)
+ t-=59000
+ for(const i of [0,3,4,5,6,7,8,9,13])input.write(JSON.stringify([i,101.5,t,101.49,101.5,3100,20,20])+'\n')
+ t+=1000
  const state=await read()
  assert.equal(state.book.open.length,2)
  assert.ok(state.book.open.every(x=>x.i>=3&&x.qty<=20))

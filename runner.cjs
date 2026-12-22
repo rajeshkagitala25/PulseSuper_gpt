@@ -9,16 +9,18 @@ function evaluate(i,b,t,bid,ask){
  const breadth=freshStocks.length>=6?freshStocks.filter(([,v])=>v.a.at(-1)>v.a.at(-6)).length/freshStocks.length:null
  const volume=b.vol.slice(-11,-1)
  const relative=volume.length===10&&volume.every(v=>v>0)?b.vol.at(-1)*10/volume.reduce((x,y)=>x+y,0):null
- const checks={'Trend':s.votes[0]&&s.votes[4],'Momentum':s.votes[1],'Above mean':s.votes[2],'Breakout':s.votes[3],
+ const checks={'Trend':s.votes[0]&&s.votes[4],'Momentum':s.votes[1],'Above mean':s.votes[2],'Pattern':s.strategy!=='Watch','Regime':s.regime==='Uptrend',
  'Volume':relative===null?null:relative>=1,'Benchmark':benchmark,'Breadth':breadth===null?null:breadth>=.5,
  'Volatility':(s.entry-s.stop)/s.entry<=.015,'Spread':i<3?null:(ask-bid)/bid<=.001}
  const reasons=Object.keys(checks).filter(k=>checks[k]!==true)
  const eligible=i>=3&&!reasons.length
- return {...s,checks,breadth,relative,eligible,reason:i<3?'Index reference only':eligible?'Candidate':reasons.join(', ')}
+ const quality=Math.round(30*Math.max(0,s.efficiency)+20*(breadth||0)+20*Math.min((relative||0)/2,1)+15*Math.max(0,1-(ask-bid)/bid*1000||0)+15*Math.max(0,Math.min(1,s.slope*200)))
+ return {...s,quality,checks,breadth,relative,eligible,reason:i<3?'Index reference only':eligible?'Candidate':reasons.join(', ')}
 }
 function consume([i,p,t,bid,ask,volume,askSize,bidSize],now=Date.now()){
  if(!Number.isInteger(i)||i<0||i>=names.length||!Number.isFinite(p)||p<=0||!Number.isSafeInteger(t)||Math.abs(now-t)>5000)return
  const min=Math.floor(t/60000)+330,daytime=min%1440
+ const seq=book.sequence
  if(daytime<555||daytime>=930||t<=(book.last[i]||0))return
  if(i>=3&&(![bid,ask,volume,askSize,bidSize].every(Number.isFinite)||bid<=0||ask<bid||bidSize<=0||askSize<=0||volume<0))return
  let b=bars.get(i)
@@ -31,22 +33,42 @@ function consume([i,p,t,bid,ask,volume,askSize,bidSize],now=Date.now()){
  }
  Object.assign(b,{min,p,volume,bid,ask})
  bars.set(i,b)
- if(daytime>=910)book.halt=true
+ if(daytime>=910&&!book.halt){book.halt=true;book.lockReason='Session close'}
  const signal=closed&&b.a.length>=30?evaluate(i,b,t,bid,ask):null
  if(signal)b.signal=signal
  const existing=book.open.find(x=>x.i===i)
  let veto=false
- if(signal&&consume.active&&signal.eligible){
+ if(signal&&consume.active&&signal.eligible&&signal.strategy==="Breakout"){
   const x=features(signal,bid,ask)
-  signal.probability=x?predict(consume.active.weights,x):null
-  veto=!x||signal.probability<.5
+  const w=consume.active.weights
+  signal.probability=x&&Array.isArray(w)&&w.length===x.length&&w.every(Number.isFinite)?predict(w,x):null
+  veto=!Number.isFinite(signal.probability)||signal.probability<.5
   if(veto)signal.reason='Model veto'
  }
- const setup=!veto&&!consume.blocked&&!book.manual&&signal?.eligible&&daytime<885?{...signal,askSize}:null
+ const locked=consume.blocked||daytime>=885
+ book.sweep(t,locked)
+ const intent=book.queue.find(o=>o.i===i)
+ let order=null
+ if(intent&&t>intent.created){
+  const context=evaluate(i,b,t,bid,ask)
+  const staleRisk=book.open.some(x=>t-book.last[x.i]>5000)
+  const invalid=!context.eligible||staleRisk||ask<intent.entry||ask>intent.entry*1.001
+  if(invalid)book.cancel(intent,t,staleRisk?'Stale position':context.eligible?'Price moved':context.reason)
+  else if(book.queue.indexOf(intent)<Math.min(2-book.open.length,5-book.count)){
+   order={...intent,askSize}
+   book.queue=book.queue.filter(o=>o!==intent)
+  }
+ }
  const before=book.count
  if(i<3)book.last[i]=t
- else book.tick(i,existing?bid:ask,t,setup)
- if(signal)signal.action=book.count>before?'Paper buy':existing?'Manage position':book.manual?'Manual review':book.halt?'Locked':daytime>=885?'Entry window closed':setup?'Price or account limit':'Wait'
- return {i,p,t,bid,ask,volume,signal,book}
+ else book.tick(i,existing?bid:ask,t,order,true,bid,bidSize)
+ if(order&&before===book.count)book.record(order,t,'Rejected','Risk or cash limit')
+ book.sweep(t,locked)
+ if(signal){
+  if(!existing&&!locked&&!book.manual&&!book.halt&&!veto&&signal.eligible)book.propose(i,t,signal)
+  signal.action=existing?'Manage position':book.manual?'Manual review':book.halt?'Locked':locked?'Paused':book.queue.some(x=>x.i===i)?'Armed':veto?'Veto':signal.eligible?'Risk limit':'Wait'
+ }
+ const transitions=book.events.filter(e=>e.seq>seq).reverse()
+ return {i,p,t,bid,ask,volume,signal,book,transitions}
 }
 module.exports=Object.assign(consume,{book,bars})

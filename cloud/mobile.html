@@ -1,15 +1,27 @@
-<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0b121b"><title>PulseSuper · Paper desk</title>
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><meta name=theme-color content="#090c13"><title>PulseSuper • Paper trading</title>
 <style>
-*{box-sizing:border-box}body{background:radial-gradient(ellipse at 95% 0,#123437,transparent 46%),#090f16;color:#f0f5fc;font:15px/1.55 system-ui;font-variant-numeric:tabular-nums;margin:auto;max-width:1100px;padding:4%}b,a{color:#50ebbe}header,.line,nav{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}header{font-size:22px;font-weight:700}small,p,summary{color:#a2b6cb}small{font-size:13px}h1{font-size:clamp(25px,5vw,38px);letter-spacing:-1px;margin:26px 0 2px}h2{font-size:18px;margin:0 0 12px}main{display:grid;grid-template-columns:1.25fr 1fr;gap:16px}section{background:#101b26;border:1px solid #273747;border-radius:18px;padding:20px;min-width:0}input{max-width:100%;width:100%;box-sizing:border-box;margin:10px 0}button,select,input{background:#1c3040;color:inherit;border:1px solid #30495d;border-radius:10px;padding:11px;font:inherit;cursor:pointer}button:disabled{opacity:.48}#stop{color:#ffa7aa;background:#362329}#health{color:#ffcc81}nav{margin:18px 0}.line{border-top:1px solid #253644;padding:12px 0}.amount{font-size:28px}em{display:inline-block;animation:turn 6s linear infinite}@keyframes turn{to{transform:perspective(140px) rotateY(360deg)}}@media(prefers-reduced-motion:reduce){em{animation:none}}@media(max-width:720px){main{grid-template-columns:1fr}section{padding:16px}}svg{width:100%;height:125px}summary{cursor:pointer}footer{margin:22px 0}#setup{margin-bottom:16px}
+*{box-sizing:border-box}body{margin:0;color:#e9effc;background:#080b12;font:14px/1.5 system-ui,-apple-system,sans-serif;font-variant-numeric:tabular-nums;--edge:#233048;--muted:#98aac5;--blue:#70afff;--green:#58e8be}button,select,input{font:inherit;color:inherit;background:#141f32;border:1px solid #2b3e5a;border-radius:9px;padding:9px 14px;cursor:pointer}button:hover:not(:disabled),button:focus-visible{border-color:var(--blue);background:#192d4a}button:disabled{opacity:.48;cursor:default}a,b{color:var(--blue)}header{position:sticky;top:0;z-index:4;border-bottom:1px solid var(--edge);background:#0a0e17f5;backdrop-filter:blur(15px)}.shell,main{max-width:1360px;margin:auto;padding:0 3vw}.shell,.row,nav,.line,.bar,.tags{display:flex;gap:14px;align-items:center;justify-content:space-between}.shell{min-height:68px}.brand{font-size:20px;letter-spacing:-.8px;font-weight:750;display:flex;align-items:center;gap:8px}.brand svg{width:33px}nav{flex-wrap:wrap}#tabs{align-self:stretch;gap:19px}#tabs button{padding:0 5px;background:none;border:0;border-radius:0;border-bottom:2px solid transparent;color:var(--muted);font-size:13px;font-weight:560}#tabs .sel{color:var(--blue);border-color:var(--blue)}.badge,.tag,.cap{font:600 11px/1.4 ui-monospace,monospace;letter-spacing:1px;text-transform:uppercase}.badge,.tag{border-radius:6px;padding:4px 9px;color:var(--green);border:1px solid #1f524e;background:#0b2727}.tag{color:#ffcc81;border-color:#574930;background:#2b231a}.cap,small,p,footer{color:var(--muted)}small{font-size:12px}h1,h2,h3,p{margin:0}h1{font-size:21px;letter-spacing:-.55px}h2{font-size:17px;letter-spacing:-.25px}h3{font-size:14px}.row,.line,.tags{flex-wrap:wrap}section,.panel{min-width:0;background:#101622;border:1px solid var(--edge);border-radius:15px;margin-top:16px;padding:20px}.bar{margin-top:18px;flex-wrap:wrap}#health{font-size:13px;color:#ffce82}#stop{color:#ff9eaa;border-color:#563142;background:#291822}#connect,#launch{background:#2767ec;color:white;border-color:#4683fc;font-weight:600}.ticker{display:grid;grid-template-columns:repeat(4,1fr);padding:15px 0}.ticker div{padding:0 20px;border-right:1px solid var(--edge)}.ticker div:last-child{border:0}.ticker strong{font:600 19px ui-monospace,monospace;display:block;margin:6px 0 2px}.ticker small{font-size:11px}.hero{position:relative;overflow:hidden;background:radial-gradient(ellipse at 50% 48%,#193a7259,transparent 59%),#0e1523}.hero:before{content:'';position:absolute;inset:0;pointer-events:none;opacity:.26;background-image:radial-gradient(#5876a7 0.8px,transparent 1px);background-size:19px 19px;mask-image:linear-gradient(90deg,transparent,black,transparent)}.network{display:grid;grid-template-columns:24% 14% 24% 14% 24%;align-items:center;padding:20px 1% 5px;position:relative}.stack{display:grid;gap:12px}.node{width:100%;min-width:0;border-radius:34px;display:flex;gap:10px;align-items:center;text-align:left;padding:9px 14px;background:linear-gradient(120deg,#152039,#101724);height:59px}.node strong{display:block;font-size:13px}.node small{display:block;font-size:11px}.icon{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font:600 12px ui-monospace,monospace;background:#20447b55;color:#7cbbff;flex-shrink:0}.node:nth-child(2) .icon{color:#ac9dff;background:#352c665e}.node:nth-child(3) .icon{color:#46e2d0;background:#0e555655}.node:nth-child(4) .icon{color:#ffbd7c;background:#583e265e}.node.selected{border-color:#5098ff;box-shadow:0 0 15px #2a6fff23}.links{width:100%;height:272px;overflow:visible}.links path{fill:none;stroke:#3971ba;stroke-width:1.2}.links .flow{stroke:#83d7ff;stroke-dasharray:6 86;animation:run 3s linear infinite;filter:drop-shadow(0 0 4px #5c9eff)}@keyframes run{to{stroke-dashoffset:-184}}.flip{transform:scaleX(-1)}.flip .flow{animation-direction:reverse}.core{position:relative;display:grid;place-items:center;isolation:isolate;aspect-ratio:1;border-radius:50%;box-shadow:0 0 48px #1263e336,inset 0 0 28px #236bf12e;border:1px solid #3375ee88}.core canvas{width:112%;height:112%;position:absolute;z-index:-1}.core div{text-align:center;padding:16px 0;background:radial-gradient(ellipse,#0a1935 25%,transparent 72%);width:100%;text-shadow:0 2px 6px #000}.core strong{display:block;font-size:clamp(18px,2vw,28px);letter-spacing:-1px}.core .cap{color:#a7d4ff}.cols{display:grid;grid-template-columns:1.3fr 1fr;gap:16px}.cols>section{min-width:0}.line{padding:11px 0;border-bottom:1px solid var(--edge);font-size:13px}.line:last-child{border:0}.line b{font:500 13px ui-monospace,monospace}.amount{font-size:26px;font-weight:650;letter-spacing:-.8px}#setup p,#progress,#result,#reason,#quote,section>p{margin:12px 0}input{width:100%;margin:6px 0 12px;cursor:text}#chart svg{width:100%;height:180px}#watch{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;margin-top:14px}#watch button{display:flex;justify-content:space-between;font:12px ui-monospace,monospace;padding:10px 7px}.metric{padding:5px 0}.metric strong{display:block;font:600 14px/1.6 ui-monospace,monospace}.order{padding:14px 0;border-bottom:1px solid var(--edge)}.order:last-child{border:0}.values{display:grid;grid-template-columns:repeat(6,1fr);gap:7px;margin-top:10px}.muted{padding:23px 0 6px;color:var(--muted);font-size:13px}.pos{color:var(--green)}.neg{color:#ff91a7}.tags{justify-content:flex-start;gap:7px}.tags button{font-size:12px;padding:5px 12px}.active{color:var(--blue);border-color:#3868aa}footer{font-size:12px;margin:21px 0 32px}#latency{margin-top:10px;font:11px ui-monospace,monospace}.right{margin-left:auto}#journal{font-size:13px}.bar button{font-size:13px}.row span{overflow-wrap:anywhere}[hidden]{display:none!important}
+@media(max-width:910px){#tabs{gap:8px}.shell{padding-top:10px;flex-wrap:wrap;gap:8px}#tabs{order:4;width:100%;height:42px}.network{grid-template-columns:28% 10% 24% 10% 28%;padding-inline:0}.cols{grid-template-columns:1fr}.values{grid-template-columns:repeat(3,1fr)}.ticker div{padding:0 12px}.node{padding:7px 9px}}
+@media(max-width:680px){section{padding:14px;margin-top:12px}.ticker{grid-template-columns:1fr 1fr;row-gap:16px}.ticker div:nth-child(2){border:0}.ticker strong{font-size:16px}.network{display:flex;flex-direction:column;gap:0}.stack{width:100%;grid-template-columns:1fr 1fr;gap:8px}.node{height:55px;gap:6px;border-radius:16px}.node strong{font-size:12px}.node small{font-size:10px}.icon{width:23px;height:23px;font-size:10px}.links{height:38px;width:70%}.core{width:162px}.core strong{font-size:21px}.row,.bar{gap:8px}.bar{margin-top:12px}.bar button{padding:8px 10px}#health{width:100%}h1{font-size:18px}h2{font-size:15px}#tabs{overflow:auto;flex-wrap:nowrap;white-space:nowrap;gap:10px}#tabs button{font-size:12px}#watch{grid-template-columns:1fr}.tags{gap:5px}.metric strong{font-size:12px}.badge,.tag{font-size:10px}.flip{transform:scaleY(-1)}}
+@media(prefers-reduced-motion:reduce){.links .flow{animation:none}}
 </style>
-<header><span><b><em>ϟ</em> Pulse</b>Super</span><small>PRIVATE　/　PAPER ONLY</small></header>
-<h1>Trading desk</h1><nav><span id=health>Checking feed…</span><button id=stop disabled>Stop paper entries</button></nav>
+<header><div class=shell><div class=brand><svg viewBox="0 0 34 34" aria-hidden=true><rect width="34" height="34" rx="10" fill="#2364e7"/><path d="M4 18H10L14 8L19 26L23 15L26 18H30" stroke="white" fill="none" stroke-width="2.4" stroke-linejoin="round"/></svg>PulseSuper</div><nav id=tabs aria-label="Workspace"></nav><span class=badge>Paper only</span></div></header>
+<main>
+<div class=bar><span id=health role=status>Checking session…</span><div class=row><button id=launch>Feed settings</button><button id=stop disabled>Stop entries</button></div></div>
+<section class=ticker id=ticker></section>
+<p id=latency>Upstox V3 · Waiting for market data</p>
+<div data-view=Orchestrator>
+<section class=hero><div class=row><h1>Parallel orchestrator</h1><span class=tag id=guard>Waiting for feed</span></div>
+<div class=network><div class=stack id=channels></div><svg class=links aria-hidden=true></svg><div class=core><canvas width=540 height=540 aria-hidden=true id=orb></canvas><div><span class=cap>Lead agent</span><strong id=stage>Standby</strong><small id=scan>0 / 16 fresh</small></div></div><svg class="links flip" aria-hidden=true></svg><div class=stack id=pipeline></div></div></section>
+<section id=tracker><div class=row><h2>Execution tracker</h2><div class=tags id=filters></div></div><div id=positions></div></section>
+<div class=cols><section><div class=row><h2>Decision journal</h2><a id=journal href="/session" download="session.json" hidden>Export session ↓</a></div><div id=decisions></div></section>
+<section><h2>Paper account</h2><p>Realised P&amp;L</p><div id=pnl class=amount>—</div><p id=summary>No session yet</p><div id=account></div></section></div></div>
+<div data-view=Markets hidden><div class=cols><section><div class=row><h2>Market structure</h2><select id=pick aria-label="Instrument"></select></div><p id=quote>Waiting for live quotes</p><div id=chart></div><p id=reason></p><div id=checks></div></section><section><h2>Watchlist</h2><div id=watch></div></section></div></div>
+<div data-view=Model hidden><div class=cols><section><h2>Lead agent</h2><p id=policy></p><p id=progress></p><div id=result></div><p>Training requires 30 labelled days and 200 outcomes. Forward results must pass review before activation.</p><button id=approve disabled>Approve next session</button> <button id=rollback disabled>Use rules next session</button></section><section><h2>Signal quality</h2><p>Ranking score · not a win probability</p><div id=weights></div></section></div></div>
+<div data-view=Readiness hidden><section><h2>Session readiness</h2><div id=ready></div></section><section><h2>Account limits</h2><div id=limits></div></section></div>
+<div data-view=Settings hidden>
 <section id=setup><h2>Upstox V3 · Full feed</h2><p>Keep this tab visible and your phone awake. Closing it stops the mobile feed. Use the read-only Analytics Token or a standard Upstox session token. Only feed authorisation is requested. Connect live feed checks access and starts paper trading. Verify broker only tests the connection. If the browser socket fails, the server retries through a relay. Tokens are not saved.</p><input id=secret type=password autocomplete=off placeholder="Upstox token" aria-label="Upstox token"><nav><button id=verify>Verify broker</button><button id=connect>Connect live feed</button><button id=train>Review training</button></nav><p id=phoneStatus role=status></p><a href="https://github.com/rajeshkagitala25/PulseSuper_gpt/blob/main/CLOUD.md">View cloud setup ↗</a> · <a href="https://github.com/rajeshkagitala25/PulseSuper_gpt/blob/main/UNATTENDED.md">Run with phone closed ↗</a></section>
-<p id=latency aria-live=off>Waiting for V3 messages</p><main><section><h2>Market watch</h2><select id=pick aria-label="Instrument"></select><p id=quote>Waiting for live quotes</p><div id=chart></div><div id=reason></div></section>
-<section><h2>Paper account</h2><small>Realised P&amp;L</small><div id=pnl class=amount>—</div><p id=summary>No session yet</p><div id=positions></div></section>
-<section><h2>Lead agent</h2><b id=policy>Rules</b><p id=progress></p><div id=result></div><p>Training requires at least 30 sessions and 200 labelled outcomes. New models run in parallel before review.</p><button id=approve disabled>Approve for next session</button> <button id=rollback disabled>Use rules next session</button></section>
-<section><h2>Recent decisions</h2><div id=decisions>Waiting for closed bars</div><p><a id=journal href="/session" download="session.json">Export session</a></p></section></main>
-<footer><small>Times in IST · Stop is processed on the next worker sync. Exits require fresh bids. No broker orders.</small></footer>
+</div><footer>All times IST · Paper fills depend on fresh quotes and available depth. No real orders.</footer></main>
 <script>
 const $=id=>document.getElementById(id),put=(id,v)=>$(id).textContent=v,fmt=n=>n==null?'—':n.toLocaleString('en-IN',{maximumFractionDigits:2}),clock=t=>new Date(t).toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata'})
 let data,localQuote=null
@@ -19,6 +31,128 @@ function health(h){
  put('latency',!h.count?'No fresh V3 frames · '+h.late+' late':(age>5000?'Stale · ':'')+'V3 · '+h.coverage+'/16 seen · median '+h.median+' ms · p95 '+h.p95+' ms · '+h.late+' late · estimates include clock skew')
 }
 function line(id,left,right){let d=document.createElement('div'),b=document.createElement('b');d.className='line';d.textContent=left;b.textContent=right;d.append(b);$(id).append(d)}
+const groups=['Nifty 50','Bank Nifty','Sensex','Equities'],names=['NIFTY 50','BANK NIFTY','SENSEX','RELIANCE','HDFCBANK','ICICIBANK','TCS','INFY','BHARTIARTL','SBIN','ITC','LT','KOTAKBANK','NIFTYBEES','BANKBEES','SENSEXETF']
+let group=-1,filter='All'
+const category=i=>i<3?i:i>=13?i-13:3
+const matches=i=>group===-1||group===category(i)
+function child(parent,tag,text,cls=''){const n=document.createElement(tag);n.textContent=text;n.className=cls;parent.append(n);return n}
+function view(v){
+ document.querySelectorAll('[data-view]').forEach(n=>n.hidden=n.dataset.view!==v)
+ for(const n of $('tabs').children){n.classList.toggle('sel',n.textContent===v);n.setAttribute('aria-current',n.textContent===v?'page':'false')}
+ window.scrollTo(0,0)
+}
+for(const v of ['Orchestrator','Markets','Model','Readiness','Settings'])child($('tabs'),'button',v).onclick=()=>view(v)
+view('Orchestrator')
+$('launch').onclick=()=>view('Settings')
+names.forEach((n,i)=>$('pick').add(new Option(n,i)))
+for(const [k,v] of Object.entries({'Path efficiency':30,'Market breadth':20,'Relative volume':20,'Spread':15,'Trend slope':15}))line('weights',k,v+' pts')
+for(const [k,v] of Object.entries({'Starting equity':'₹1,00,000','Risk per entry':'₹500','Concurrent / daily cap':'2 / 5','Loss lock':'₹1,500 or 3 losses','New orders until':'14:45','Start closing':'15:10','Entry validity':'15 seconds','Entry spread cap':'10 bps'}))line('limits',k,v)
+function links(){
+ const vertical=matchMedia('(max-width:680px)').matches
+ for(const s of document.querySelectorAll('.links')){
+  s.setAttribute('viewBox',vertical?'0 0 300 48':'0 0 140 272');s.setAttribute('preserveAspectRatio','none')
+  s.innerHTML=[0,1,2,3].map(i=>{
+   const d=vertical?'M'+(20+86*i)+' 0 Q150 25 150 48':'M0 '+(29+i*71)+' C65 '+(29+i*71)+' 62 136 140 136'
+   return '<path d="'+d+'"/><path class="flow" style="animation-delay:-'+(i*.67)+'s" d="'+d+'"/>'
+  }).join('')
+ }
+}
+links();window.addEventListener('resize',links)
+const orb=$('orb'),ctx=orb.getContext('2d'),motion=!matchMedia('(prefers-reduced-motion:reduce)').matches
+function sphere(){
+ if(document.hidden||orb.closest('[hidden]'))return
+ const t=motion?performance.now()/2900:1
+ ctx.clearRect(0,0,540,540)
+ const g=ctx.createRadialGradient(240,205,20,270,270,246)
+ g.addColorStop(0,'#1f5bb2');g.addColorStop(.83,'#102c62');g.addColorStop(1,'#3689ff33')
+ ctx.fillStyle=g;ctx.beginPath();ctx.arc(270,270,238,0,Math.PI*2);ctx.fill()
+ for(let j=1;j<30;j++){
+  const r=Math.sin(j*Math.PI/30),y=Math.cos(j*Math.PI/30)
+  ctx.beginPath()
+  for(let k=0;k<=64;k++){
+   const a=k*Math.PI/32+t,x=r*Math.cos(a),z=r*Math.sin(a),l=218/(1-z*.18),b=y*.9-z*.435
+   const u=270+(x*.94-b*.34)*l,v=270+(x*.34+b*.94)*l
+   ctx.lineTo(u,v)
+   if(k%3===0){ctx.fillStyle='rgba(130,210,255,'+(.45+z*.4)+')';ctx.fillRect(u,v,3.4,3.4)}
+  }
+  ctx.strokeStyle='rgba(70,164,255,.32)';ctx.stroke()
+ }
+}
+sphere();if(motion)setInterval(sphere,75)
+function metric(el,k,v){const n=child(el,'div','','metric');child(n,'small',k);child(n,'strong',v)}
+function node(root,i,title,info,click,active){
+ const n=child($(root),'button','','node'+(active?' selected':''))
+ child(n,'span','0'+(i+1),'icon')
+ const d=child(n,'div','');child(d,'strong',title);child(d,'small',info);n.onclick=click
+}
+function displayBoard(s,live){
+ const b=s?.book||{open:[],log:[],count:0,queue:[]},rows=s?.rows||[],q=(b.queue||[]).filter(x=>x.expires>Date.now()&&!b.halt)
+ const fresh=x=>live&&x?.t&&Math.abs(Date.now()-x.t)<5000
+ const count=rows.filter(fresh).length,hot=rows.filter(x=>fresh(x)&&x.history.length>=30).length
+ const unreal=b.open.reduce((v,o)=>v+(o.mark-o.entry)*o.qty,0)
+ const today=data?.day===data?.today,locked=b.halt||data?.controls.stop===data?.today
+ const display=x=>x==null?'—':'₹'+fmt(x)
+ put('ticker','')
+ for(let i=0;i<4;i++){
+  const r=rows[i],card=child($('ticker'),'div','')
+  child(card,'small',i===3?'NET PAPER P&L':names[i],'cap')
+  child(card,'strong',i===3?display(s?b.pnl+unreal:null):fmt(r?.price),i===3&&s?(b.pnl+unreal<0?'neg':'pos'):'')
+  child(card,'small',i===3?b.open.length+' open · '+b.log.length+' settled':fresh(r)?clock(r.t):r?.t?'Stale · '+clock(r.t):'No quotes')
+ }
+ put('guard',!today||!live?'Offline':locked?'Locked':count===0?'Feed stale':hot?'Monitoring':'Warming up')
+ put('stage',!count?'Standby':locked?'Paused':b.open.length?'Managing':q.length?'Armed':hot?'Scanning':'Warm-up')
+ put('scan',count+' / 16 fresh')
+ put('channels','');put('pipeline','')
+ groups.forEach((n,i)=>{
+  const universe=rows.filter((_,j)=>category(j)===i),open=b.open.filter(x=>category(x.i)===i).length
+  node('channels',i,n,open?open+' open':universe.filter(fresh).length+' / '+(i===3?10:2)+' fresh',()=>{group=group===i?-1:i;filter='All';draw()},group===i)
+ })
+ const queue=q.filter(x=>matches(x.i)),opened=b.open.filter(x=>matches(x.i)),logs=b.log.filter(x=>matches(x.i))
+ const items=[...queue.map(x=>[x,'Armed']),...opened.map(x=>[x,'Open']),...logs.map(x=>[x,'Settled'])]
+ const narrowed=items.filter(([o,st])=>filter==='All'||filter===st||filter==='Trailing'&&st==='Open'&&o.stop>o.initialStop)
+ const trail=opened.filter(o=>o.stop>o.initialStop).length
+ const select=v=>{filter=filter===v?'All':v;draw();$('tracker').scrollIntoView({block:'center'})}
+ ;[['Armed',queue.length+' pending'],['Open',opened.length+' filled'],['Trailing',trail+' adjusted'],['Settled',logs.length+' closed']].forEach(([n,v],i)=>node('pipeline',i,n,v,()=>select(n),filter===n))
+ put('filters','')
+ if(group>=0)child($('filters'),'button',groups[group]+' ×','active').onclick=()=>{group=-1;draw()}
+ for(const v of ['All','Armed','Open','Trailing','Settled'])child($('filters'),'button',v,filter===v?'active':'').onclick=()=>{filter=v;draw()}
+ put('positions','')
+ if(!narrowed.length)child($('positions'),'div',count?'No matching setups. Monitoring live quotes.':'Waiting for a fresh feed. Select Feed settings to check your connection.','muted')
+ for(const [o,st] of narrowed){
+  const card=child($('positions'),'div','','order'),head=child(card,'div','','row')
+  child(head,'strong',names[o.i]+' · '+(o.strategy||'Breakout'))
+  child(head,'small',clock(o.created||o.t)+' IST · '+(o.quality??'—')+' pts')
+  child(head,'span',st==='Settled'?o.exiting||st:o.exiting?'Exit pending':st==='Open'&&o.stop>o.initialStop?'Trailing':st,st==='Armed'?'tag':'badge')
+  const values=child(card,'div','','values')
+  const net=st==='Settled'?o.net:st==='Open'?(o.mark-o.entry)*o.qty+(o.net||0):null
+  for(const [k,v] of [['Entry',fmt(o.entry)],['Stop',fmt(o.stop)],['Target',fmt(o.target)],[o.exit?'Exit':'Mark',fmt(o.exit??o.mark??rows[o.i]?.price)],['Quantity',o.qty??'—'],['P&L',display(net)]])metric(values,k,v)
+  if(st==='Open'&&!fresh(rows[o.i]))child(card,'small','Stale mark · exit requires a fresh bid','neg')
+ }
+ put('pnl',display(s?b.pnl:null));put('summary',s?data.day+' · '+b.count+' of 5 daily entries':'No recorded session')
+ put('account','')
+ for(const [k,v] of [['Open P&L',display(s?unreal:null)],['Equity',display(s?100000+b.pnl+unreal:null)],['Open positions',b.open.length+' / 2'],['Pending',q.length]])line('account',k,v)
+ put('decisions','')
+ const history=(s?.recent||[]).filter(x=>matches(x[1]))
+ if(!history.length)child($('decisions'),'div','No matching decisions yet.','muted')
+ for(const [t,i,action,reason] of history)line('decisions',clock(t)+' · '+names[i],action+' · '+reason)
+ put('ready','')
+ for(const [k,v] of [['Cloud sync',live?'Connected':'Offline'],['Fresh instruments',count+' / 16'],['30-bar history and fresh tick',hot+' / 16'],['Risk lock',locked?b.lockReason||'Locked':'Clear'],['Execution','Paper only']])line('ready',k,v)
+ put('watch','')
+ names.forEach((n,i)=>{
+  const r=rows[i],btn=child($('watch'),'button',n)
+  child(btn,'span',fmt(r?.price),fresh(r)?'pos':'')
+  btn.onclick=()=>{$('pick').value=i;draw()}
+ })
+ const r=rows[+$('pick').value]
+ put('checks','')
+ if(r?.signal){
+  const v=r.signal
+  line('checks',v.regime||'Regime',v.strategy||'Watch')
+  line('checks','Quality',String(v.quality??'—')+' / 100')
+  for(const [k,passed] of Object.entries(v.checks))line('checks',k,passed==null?'Unavailable':passed?'Pass':'Wait')
+ }
+}
+
 function draw(){
  const {snapshot:s,updated,model:m,controls:c,today,day}=data
  const age=Date.now()-updated,online=s&&age<20000&&today===day
@@ -31,22 +165,20 @@ function draw(){
  put('progress',(s?.progress?.days||0)+' training days · '+(s?.progress?.n||0)+' outcomes · '+(s?.pendingCount||0)+' pending')
  put('result',m?'Model '+m.version+' · holdout Brier '+m.report.brier.toFixed(3)+' · net '+fmt(m.report.net)+' R vs '+fmt(m.report.base)+' R baseline · '+m.shadow.n+' forward decisions':'Collecting observations')
  $('journal').hidden=!s
+ displayBoard(s,online)
  if(!s)return
  $('journal').href='/session?day='+day
  if(s.health)health(s.health)
- const book=s.book
- put('pnl','₹'+fmt(book.pnl));put('summary',day+' · '+book.count+'/5 trades · '+book.open.length+' open')
- put('positions','');for(const x of [...book.open,...book.log])line('positions',s.rows[x.i].name+' × '+x.qty,x.exit?'₹'+fmt(x.net):'Open at '+fmt(x.entry))
- if(!$('pick').options.length)s.rows.forEach((x,i)=>$('pick').add(new Option(x.name,i)))
  const r=s.rows[+$('pick').value],a=r.history
  if(!localQuote?.())put('quote',fmt(r.price)+' · '+(!r.t?'Waiting':clock(r.t)+(Date.now()-r.t>15000?' · stale':'')))
  const lo=Math.min(...a),hi=Math.max(...a)
  $('chart').innerHTML=a.length>1?'<svg viewBox="0 0 400 140" preserveAspectRatio="none"><polyline fill="none" stroke="#50ebbe" stroke-width="2" points="'+a.map((v,i)=>[400*i/(a.length-1),130-120*(v-lo)/(hi-lo||1)].join(',')).join(' ')+'"/></svg>':''
- put('reason',r.signal?r.signal.action+' · '+r.signal.reason+' · Ref '+fmt(r.signal.entry)+' / Stop '+fmt(r.signal.stop)+' / Target '+fmt(r.signal.target):a.length+' / 30 closed minutes')
- put('decisions',s.recent.length?'':'No decisions yet');for(const [t,i,action] of s.recent)line('decisions',clock(t)+' · '+s.rows[i].name,action)
+ put('reason',r.signal?'Last evaluation · '+r.signal.action+' · '+r.signal.reason+' · Ref '+fmt(r.signal.entry)+' / Stop '+fmt(r.signal.stop)+' / Target '+fmt(r.signal.target):a.length+' / 30 closed minutes')
 }
 async function refresh(){try{const r=await fetch('/state',{cache:'no-store'});if(!r.ok)throw Error();data=await r.json();draw()}catch{put('health','Disconnected · values stale')}}
 async function control(name,value){try{const r=await fetch('/control',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,value})});if(!r.ok)throw Error();await refresh()}catch{alert('Change unconfirmed. Refresh before retrying.')}}
 $('pick').onchange=draw;$('stop').onclick=()=>control('stop',data.today);$('approve').onclick=()=>control('active',data.model.version);$('rollback').onclick=()=>control('active','rules')
+data={today:'pending',controls:{},snapshot:null}
+draw()
 refresh();setInterval(()=>{if(!document.hidden)refresh()},3000)
 </script></html>

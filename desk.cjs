@@ -49,7 +49,7 @@ if(require.main===module){
  function record(e){
   if(!fd)fd=fs.openSync(file,'a',0o600)
   const {book:account,...data}=e
-  const snapshot=JSON.stringify([book.count,book.log.length,book.halt])
+  const snapshot=JSON.stringify([book.count,book.log.length,book.halt,book.sequence])
   if(snapshot!==record.last||e.event){data.account=book;record.last=snapshot}
   fs.writeSync(fd,JSON.stringify(data)+'\n')
  }
@@ -62,7 +62,7 @@ if(require.main===module){
     const lines=fs.readFileSync(file,'utf8').trim().split('\n')
     for(const line of lines.reverse()){
      const entry=JSON.parse(line)
-     if(entry.account){Object.assign(book,entry.account);break}
+     if(entry.account){book.restore(entry.account);break}
     }
     if(!book.last||!lines.some(line=>line.includes('"account"')))throw Error('Missing account state')
    }
