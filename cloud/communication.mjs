@@ -21,7 +21,7 @@ function slackDiagnostics(d,req){
  const worker=req.headers.get('x-pulse-bindings'),desk=slackPresence(d.env)
  const missing=bits=>slackKeys.filter((k,i)=>bits[i]!=='1').join(', ')||'none'
  const edge=/^[01]{4}$/.test(worker||'')?missing(worker):'unknown'
- return 'slack-3 · Missing in Worker — '+edge+' · Missing in runner — '+missing(desk)
+ return 'slack-4 · Missing in Worker — '+edge+' · Missing in runner — '+missing(desk)
 }
 function auditInit(d){
  const sql=d.ctx.storage.sql
@@ -158,11 +158,13 @@ async function deliver(d){
    try{
     const text='PulseSuper · PAPER ONLY\n'+batch.map(describe).join('\n')
     const res=await fetch(url,{method:'POST',headers:{'content-type':'application/json'},
-     body:JSON.stringify({text,mrkdwn:false}),redirect:'error',signal:AbortSignal.timeout(4000)})
-    const body=(await res.text()).trim()
+     body:JSON.stringify({text,mrkdwn:false}),redirect:'manual',signal:AbortSignal.timeout(4000)})
+    // Workers before 2026-12-22 reject redirect mode "error" before sending.
+    const redirected=res.status>=300&&res.status<400
+    const body=redirected?'':(await res.text()).trim()
     ok=res.ok&&body==='ok'
     const known=['invalid_payload','no_service','no_service_id','no_team','invalid_token','channel_not_found','channel_is_archived','action_prohibited','team_disabled','no_active_hooks','no_text','posting_to_general_channel_denied']
-    outcome='HTTP '+res.status+(known.includes(body)?' · '+body:res.ok&&!ok?' · unexpected response':'')
+    outcome='HTTP '+res.status+(redirected?' · redirect blocked':known.includes(body)?' · '+body:res.ok&&!ok?' · unexpected response':'')
     retry=res.status===429||res.status>=500||res.status===408
     if(res.status===429)delay=Math.max(1,Number(res.headers.get('retry-after'))||1)*1000
    }catch(e){if(['TimeoutError','AbortError'].includes(e?.name))outcome='Request timeout'}

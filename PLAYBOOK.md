@@ -71,3 +71,6 @@ Slack release gate • Both builds, engine and desk checks, 37 cloud/strategy te
 Slack setup diagnostics • Only the incoming webhook is needed for alert tests. Distinguish missing, empty and malformed runtime values without echoing credentials. Trim surrounding whitespace, validate the Slack destination before every send and keep command credentials independent.
 
 Cloudflare releases must preserve dashboard runtime variables with keep_vars. Store the webhook and signing secret as encrypted secrets. Compare Worker and desk binding presence on authenticated diagnostics only. Record transport status without Slack response bodies, URLs or credentials.
+
+Slack transport • Keep the pinned Workers compatibility date. Use manual redirect handling and reject 3xx responses without following Location. Never forward webhook messages to another URL. Validate delivery with an isolated workerd outbound service when changing the transport.
+Release slack-4 • At compatibility date 2026-06-19, workerd 2026-12-17 reproduced the prior Network error and returned sent HTTP 200 with the fix against the same isolated outbound service. HTTP 307 was blocked. Both builds, engine, desk, 43 cloud and strategy tests, three auth tests and browser checks passed. Live Slack receipt requires a fresh owner test.

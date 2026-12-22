@@ -144,3 +144,16 @@ test('Delivery diagnostics retain only status or recognised Slack errors',async 
 test('Cloudflare deployments retain dashboard variables',()=>{
  assert.equal(JSON.parse(readFileSync('wrangler.jsonc','utf8')).keep_vars,true)
 })
+test('Workers-compatible Slack transport refuses redirects without disclosure or retries',async t=>{
+ const {send,d,events}=fixture(t,true)
+ let calls=0,mode
+ t.mock.method(globalThis,'fetch',async(url,options)=>{
+  calls++;mode=options.redirect
+  return new Response('private response',{status:307,headers:{location:'https://example.invalid/private'}})
+ })
+ await send();await d.sending
+ assert.equal(mode,'manual');assert.equal(calls,1)
+ assert.equal(events()[0].delivery,'failed')
+ assert.equal(JSON.parse(events()[0].detail).transport,'HTTP 307 · redirect blocked')
+ assert.doesNotMatch(JSON.stringify(events()),/private response|example.invalid/)
+})
