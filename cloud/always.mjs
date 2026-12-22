@@ -18,9 +18,11 @@ function safeFailure(e){
 }
 async function brokerFetch(stage,url,headers){
  try{
-  return await fetch(url,{headers,redirect:'manual',signal:AbortSignal.timeout(10000)})
+  const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),10000)
+  try{return await fetch(url,{headers,redirect:'manual',signal:ctrl.signal})}
+  finally{clearTimeout(timer)}
  }catch(e){
-  throw new FeedFailure(stage+(e?.name==='TimeoutError'?' timed out.':' network request failed.'))
+  throw new FeedFailure(stage+(['AbortError','TimeoutError'].includes(e?.name)?' timed out.':' network request failed.'))
  }
 }
 async function openSocket(raw){
@@ -58,6 +60,7 @@ export class PaperDesk{
  constructor(ctx,env){
   this.ctx=ctx;this.env=env;this.db=dbAdapter(ctx.storage.sql)
   for(const stmt of schema)ctx.storage.sql.exec(stmt)
+  initMcx(this)
   this.status='Waiting for scheduled session'
  }
  async fetch(req){
@@ -76,6 +79,11 @@ export class PaperDesk{
   if(!['/','/state','/control','/session'].includes(path))return reply({},404)
   if(path==='/state'){
    if(sessionWindow(Date.now())&&!this.ws&&!this.busy&&!await this.ctx.storage.getAlarm())await this.ctx.storage.setAlarm(Date.now()+500)
+   if(!this.mcx){
+    this.mcx={active:true,rows:contractsFor(mcxCatalog,Date.now()),book:newPaper(Date.now()),status:'Starting',attempts:0}
+    saveMcx(this)
+   }
+   if(this.mcx.active&&!this.mcx.ws&&!this.mcx.connecting)await scheduleMcx(this,Math.max(500,(this.mcx.retry||0)-Date.now()))
    const state=await this.api('/state')
    if(this.engine&&state.snapshot){
     state.snapshot.health=this.meter.summary()
@@ -116,7 +124,10 @@ export class PaperDesk{
  }
  async wake(){
   if(this.busy)return this.busy
-  this.busy=this.run().finally(()=>this.busy=null)
+  this.busy=Promise.allSettled([this.run(),maintainMcx(this)]).then(async results=>{
+   if(this.mcx?.active)await scheduleMcx(this,15000)
+   for(const result of results)if(result.status==="rejected")throw result.reason
+  }).finally(()=>this.busy=null)
   return this.busy
  }
  alarm(){return this.wake()}
@@ -169,7 +180,7 @@ export default {
   if(password.length<24)return invalid('DASHBOARD_PASSWORD is too short.')
   const digest=s=>crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))
   const actual=await digest(req.headers.get('authorization')||''),expected=await digest('Basic '+btoa('owner:'+password))
-  if(!crypto.subtle.timingSafeEqual(actual,expected))return new Response('Authentication required',{status:401,headers:{'x-pulsesuper-build':'mcx-1','www-authenticate':'Basic realm="PulseSuper"','cache-control':'no-store'}})
+  if(!crypto.subtle.timingSafeEqual(actual,expected))return new Response('Authentication required',{status:401,headers:{'x-pulsesuper-build':'mcx-2','www-authenticate':'Basic realm="PulseSuper"','cache-control':'no-store'}})
   if(new URL(req.url).pathname==='/wake')return reply({},404)
   const headers=new Headers(req.headers);headers.delete('authorization')
   return stub(env).fetch(new Request(req,{headers}))

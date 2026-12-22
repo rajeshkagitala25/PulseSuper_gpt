@@ -5,8 +5,8 @@ url='https://assets.upstox.com/market-quote/instruments/exchange/MCX.json.gz'
 raw=Path(sys.argv[1]).read_bytes() if len(sys.argv)>1 else urllib.request.urlopen(url,timeout=25).read()
 rows=json.loads(gzip.decompress(raw))
 catalog={}
-for symbol in ['GOLD','SILVER','CRUDEOIL','NATURALGAS','COPPER']:
-    contracts=sorted([[r['expiry'],r['instrument_key'],r['trading_symbol']] for r in rows
+for symbol in ['GOLD','SILVER','CRUDEOIL','NATURALGAS','COPPER','GOLDPETAL','SILVERMIC','CRUDEOILM','NATGASMINI']:
+    contracts=sorted([[r['expiry'],r['instrument_key'],r['trading_symbol'],r['qty_multiplier'],r['tick_size']/100] for r in rows
         if r['segment']=='MCX_FO' and r['instrument_type']=='FUT' and r['asset_symbol']==symbol])
     if not contracts: raise RuntimeError('Missing '+symbol)
     catalog[symbol]=contracts

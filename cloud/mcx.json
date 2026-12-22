@@ -3,175 +3,431 @@
     [
       1801852199000,
       "MCX_FO|559933",
-      "GOLD FUT 05 FEB 27"
+      "GOLD FUT 05 FEB 27",
+      100.0,
+      1.0
     ],
     [
       1806949799000,
       "MCX_FO|569424",
-      "GOLD FUT 05 APR 27"
+      "GOLD FUT 05 APR 27",
+      100.0,
+      1.0
     ],
     [
       1812133799000,
       "MCX_FO|575691",
-      "GOLD FUT 04 JUN 27"
+      "GOLD FUT 04 JUN 27",
+      100.0,
+      1.0
     ],
     [
       1817490599000,
       "MCX_FO|582365",
-      "GOLD FUT 05 AUG 27"
+      "GOLD FUT 05 AUG 27",
+      100.0,
+      1.0
     ],
     [
       1822760999000,
       "MCX_FO|588144",
-      "GOLD FUT 05 OCT 27"
+      "GOLD FUT 05 OCT 27",
+      100.0,
+      1.0
     ],
     [
       1827858599000,
       "MCX_FO|596828",
-      "GOLD FUT 03 DEC 27"
+      "GOLD FUT 03 DEC 27",
+      100.0,
+      1.0
     ]
   ],
   "SILVER": [
     [
       1804271399000,
       "MCX_FO|564619",
-      "SILVER FUT 05 MAR 27"
+      "SILVER FUT 05 MAR 27",
+      30.0,
+      1.0
     ],
     [
       1809541799000,
       "MCX_FO|572772",
-      "SILVER FUT 05 MAY 27"
+      "SILVER FUT 05 MAY 27",
+      30.0,
+      1.0
     ],
     [
       1814812199000,
       "MCX_FO|579304",
-      "SILVER FUT 05 JUL 27"
+      "SILVER FUT 05 JUL 27",
+      30.0,
+      1.0
     ],
     [
       1819996199000,
       "MCX_FO|585027",
-      "SILVER FUT 03 SEP 27"
+      "SILVER FUT 03 SEP 27",
+      30.0,
+      1.0
     ],
     [
       1827858599000,
       "MCX_FO|596829",
-      "SILVER FUT 03 DEC 27"
+      "SILVER FUT 03 DEC 27",
+      30.0,
+      1.0
     ]
   ],
   "CRUDEOIL": [
     [
       1800383399000,
       "MCX_FO|580377",
-      "CRUDEOIL FUT 19 JAN 27"
+      "CRUDEOIL FUT 19 JAN 27",
+      100.0,
+      1.0
     ],
     [
       1803061799000,
       "MCX_FO|582828",
-      "CRUDEOIL FUT 19 FEB 27"
+      "CRUDEOIL FUT 19 FEB 27",
+      100.0,
+      1.0
     ],
     [
       1805480999000,
       "MCX_FO|584773",
-      "CRUDEOIL FUT 19 MAR 27"
+      "CRUDEOIL FUT 19 MAR 27",
+      100.0,
+      1.0
     ],
     [
       1808159399000,
       "MCX_FO|588645",
-      "CRUDEOIL FUT 19 APR 27"
+      "CRUDEOIL FUT 19 APR 27",
+      100.0,
+      1.0
     ],
     [
       1810751399000,
       "MCX_FO|593665",
-      "CRUDEOIL FUT 19 MAY 27"
+      "CRUDEOIL FUT 19 MAY 27",
+      100.0,
+      1.0
     ],
     [
       1813602599000,
       "MCX_FO|584774",
-      "CRUDEOIL FUT 21 JUN 27"
+      "CRUDEOIL FUT 21 JUN 27",
+      100.0,
+      1.0
     ],
     [
       1821464999000,
       "MCX_FO|584775",
-      "CRUDEOIL FUT 20 SEP 27"
+      "CRUDEOIL FUT 20 SEP 27",
+      100.0,
+      1.0
     ],
     [
       1829068199000,
       "MCX_FO|584777",
-      "CRUDEOIL FUT 17 DEC 27"
+      "CRUDEOIL FUT 17 DEC 27",
+      100.0,
+      1.0
     ],
     [
       1837189799000,
       "MCX_FO|585909",
-      "CRUDEOIL FUT 20 MAR 28"
+      "CRUDEOIL FUT 20 MAR 28",
+      100.0,
+      1.0
     ],
     [
       1845052199000,
       "MCX_FO|598356",
-      "CRUDEOIL FUT 19 JUN 28"
+      "CRUDEOIL FUT 19 JUN 28",
+      100.0,
+      1.0
     ]
   ],
   "NATURALGAS": [
     [
       1798482599000,
       "MCX_FO|578249",
-      "NATURALGAS FUT 28 DEC 26"
+      "NATURALGAS FUT 28 DEC 26",
+      1250.0,
+      0.1
     ],
     [
       1800901799000,
       "MCX_FO|581135",
-      "NATURALGAS FUT 25 JAN 27"
+      "NATURALGAS FUT 25 JAN 27",
+      1250.0,
+      0.1
     ],
     [
       1803407399000,
       "MCX_FO|583829",
-      "NATURALGAS FUT 23 FEB 27"
+      "NATURALGAS FUT 23 FEB 27",
+      1250.0,
+      0.1
     ],
     [
       1805999399000,
       "MCX_FO|586586",
-      "NATURALGAS FUT 25 MAR 27"
+      "NATURALGAS FUT 25 MAR 27",
+      1250.0,
+      0.1
     ],
     [
       1808850599000,
       "MCX_FO|590145",
-      "NATURALGAS FUT 27 APR 27"
+      "NATURALGAS FUT 27 APR 27",
+      1250.0,
+      0.1
     ],
     [
       1811269799000,
       "MCX_FO|595465",
-      "NATURALGAS FUT 25 MAY 27"
+      "NATURALGAS FUT 25 MAY 27",
+      1250.0,
+      0.1
     ]
   ],
   "COPPER": [
     [
       1798741799000,
       "MCX_FO|581714",
-      "COPPER FUT 31 DEC 26"
+      "COPPER FUT 31 DEC 26",
+      2500.0,
+      0.05
     ],
     [
       1801247399000,
       "MCX_FO|587161",
-      "COPPER FUT 29 JAN 27"
+      "COPPER FUT 29 JAN 27",
+      2500.0,
+      0.05
     ],
     [
       1803666599000,
       "MCX_FO|590879",
-      "COPPER FUT 26 FEB 27"
+      "COPPER FUT 26 FEB 27",
+      2500.0,
+      0.05
     ],
     [
       1806517799000,
       "MCX_FO|584326",
-      "COPPER FUT 31 MAR 27"
+      "COPPER FUT 31 MAR 27",
+      2500.0,
+      0.05
     ],
     [
       1814380199000,
       "MCX_FO|584327",
-      "COPPER FUT 30 JUN 27"
+      "COPPER FUT 30 JUN 27",
+      2500.0,
+      0.05
     ],
     [
       1822328999000,
       "MCX_FO|587162",
-      "COPPER FUT 30 SEP 27"
+      "COPPER FUT 30 SEP 27",
+      2500.0,
+      0.05
+    ]
+  ],
+  "GOLDPETAL": [
+    [
+      1798741799000,
+      "MCX_FO|578631",
+      "GOLDPETAL FUT 31 DEC 26",
+      1.0,
+      1.0
+    ],
+    [
+      1801247399000,
+      "MCX_FO|581706",
+      "GOLDPETAL FUT 29 JAN 27",
+      1.0,
+      1.0
+    ],
+    [
+      1803666599000,
+      "MCX_FO|584306",
+      "GOLDPETAL FUT 26 FEB 27",
+      1.0,
+      1.0
+    ],
+    [
+      1806517799000,
+      "MCX_FO|587158",
+      "GOLDPETAL FUT 31 MAR 27",
+      1.0,
+      1.0
+    ],
+    [
+      1809109799000,
+      "MCX_FO|590874",
+      "GOLDPETAL FUT 30 APR 27",
+      1.0,
+      1.0
+    ],
+    [
+      1811788199000,
+      "MCX_FO|596306",
+      "GOLDPETAL FUT 31 MAY 27",
+      1.0,
+      1.0
+    ]
+  ],
+  "SILVERMIC": [
+    [
+      1803666599000,
+      "MCX_FO|574843",
+      "SILVERMIC FUT 26 FEB 27",
+      1.0,
+      1.0
+    ],
+    [
+      1809109799000,
+      "MCX_FO|581709",
+      "SILVERMIC FUT 30 APR 27",
+      1.0,
+      1.0
+    ],
+    [
+      1814380199000,
+      "MCX_FO|587154",
+      "SILVERMIC FUT 30 JUN 27",
+      1.0,
+      1.0
+    ],
+    [
+      1819736999000,
+      "MCX_FO|596309",
+      "SILVERMIC FUT 31 AUG 27",
+      1.0,
+      1.0
+    ]
+  ],
+  "CRUDEOILM": [
+    [
+      1800383399000,
+      "MCX_FO|580378",
+      "CRUDEOILM FUT 19 JAN 27",
+      10.0,
+      1.0
+    ],
+    [
+      1803061799000,
+      "MCX_FO|582833",
+      "CRUDEOILM FUT 19 FEB 27",
+      10.0,
+      1.0
+    ],
+    [
+      1805480999000,
+      "MCX_FO|584776",
+      "CRUDEOILM FUT 19 MAR 27",
+      10.0,
+      1.0
+    ],
+    [
+      1808159399000,
+      "MCX_FO|588646",
+      "CRUDEOILM FUT 19 APR 27",
+      10.0,
+      1.0
+    ],
+    [
+      1810751399000,
+      "MCX_FO|593666",
+      "CRUDEOILM FUT 19 MAY 27",
+      10.0,
+      1.0
+    ],
+    [
+      1813602599000,
+      "MCX_FO|584778",
+      "CRUDEOILM FUT 21 JUN 27",
+      10.0,
+      1.0
+    ],
+    [
+      1821464999000,
+      "MCX_FO|584779",
+      "CRUDEOILM FUT 20 SEP 27",
+      10.0,
+      1.0
+    ],
+    [
+      1829068199000,
+      "MCX_FO|584780",
+      "CRUDEOILM FUT 17 DEC 27",
+      10.0,
+      1.0
+    ],
+    [
+      1837189799000,
+      "MCX_FO|585910",
+      "CRUDEOILM FUT 20 MAR 28",
+      10.0,
+      1.0
+    ],
+    [
+      1845052199000,
+      "MCX_FO|598355",
+      "CRUDEOILM FUT 19 JUN 28",
+      10.0,
+      1.0
+    ]
+  ],
+  "NATGASMINI": [
+    [
+      1798482599000,
+      "MCX_FO|578250",
+      "NATGASMINI FUT 28 DEC 26",
+      250.0,
+      0.1
+    ],
+    [
+      1800901799000,
+      "MCX_FO|581136",
+      "NATGASMINI FUT 25 JAN 27",
+      250.0,
+      0.1
+    ],
+    [
+      1803407399000,
+      "MCX_FO|583830",
+      "NATGASMINI FUT 23 FEB 27",
+      250.0,
+      0.1
+    ],
+    [
+      1805999399000,
+      "MCX_FO|586585",
+      "NATGASMINI FUT 25 MAR 27",
+      250.0,
+      0.1
+    ],
+    [
+      1808850599000,
+      "MCX_FO|590146",
+      "NATGASMINI FUT 27 APR 27",
+      250.0,
+      0.1
+    ],
+    [
+      1811269799000,
+      "MCX_FO|595466",
+      "NATGASMINI FUT 25 MAY 27",
+      250.0,
+      0.1
     ]
   ]
 }

@@ -7,12 +7,12 @@ with sync_playwright() as p:
   for w in [1376,390]:
    t=b.new_page(viewport={'width':w,'height':960},reduced_motion='reduce');t.set_default_timeout(20000)
    errors=[];t.on('pageerror',lambda e:errors.append(str(e)))
-   state={'today':'2026-12-22','controls':{},'snapshot':None,'model':None,'active':None,'runner':'Offline'}
+   state={'today':'2026-12-22','controls':{},'snapshot':None,'model':None,'active':None,'runner':'Offline','mcx':{'active':False,'now':1,'rows':[]}}
    def handle(r):
     if r.request.url.endswith('/'):r.fulfill(body=html,content_type='text/html')
     elif r.request.url.endswith('/mcx'):
      now=int(time.time()*1000)
-     state['mcx']={'active':r.request.post_data_json['action']=='start','status':'Test','until':now+600000,'now':now,'rows':[{'name':'Test future','time':now,'price':100,'count':1,'fresh':True}]}
+     state['mcx']={'active':r.request.post_data_json['action']=='start','status':'Test','now':now,'rows':[{'name':'Test future','time':now,'price':100,'count':1,'fresh':True}]}
      r.fulfill(json=state['mcx'])
     else:r.fulfill(json=state)
    t.route('https://local.test/**',handle)
@@ -24,13 +24,13 @@ with sync_playwright() as p:
     assert t.evaluate('document.documentElement.scrollWidth')<=w,(name,w)
    if kind.startswith('standalone'):
     t.get_by_role('button',name='MCX ticks').click()
-    t.get_by_role('button',name='Start live ticks').click()
+    t.get_by_role('button',name='Enable MCX').click()
     t.get_by_text('Test future').wait_for()
     assert t.locator('#mcxCount').inner_text()=='1 live updates'
     assert t.evaluate('document.documentElement.scrollWidth')<=w
-    t.get_by_role('button',name='Stop monitor').click()
-    t.get_by_role('button',name='Start live ticks').wait_for()
-    state.pop('mcx')
+    t.get_by_role('button',name='Disable MCX').click()
+    t.get_by_role('button',name='Enable MCX').wait_for()
+    state['mcx']={'active':False,'now':int(time.time()*1000)+1,'rows':[]}
     t.get_by_role('button',name='Orchestrator').click()
    t.locator('#channels button').first.click()
    assert t.locator('#filters').inner_text().find('Nifty 50')>=0
@@ -38,9 +38,9 @@ with sync_playwright() as p:
    ts=int(time.time()*1000)
    o={'i':3,'created':ts,'entry':100,'target':104,'initialStop':98,'stop':98,'mark':101,'qty':5,'strategy':'Breakout'}
    state.update(day=state['today'],updated=ts,snapshot={'last':ts,'rows':[{'t':ts,'history':[100,101],'name':'Test','price':101} for i in range(16)],'book':{'open':[o,dict(o,i=4)],'log':[],'count':2,'pnl':0,'queue':[]},'recent':[[ts,3,'Opened','Test']]})
-   t.reload();t.wait_for_selector('.order');assert t.locator('.order').count()==2
+   t.reload();t.wait_for_selector('#positions .order');assert t.locator('#positions .order').count()==2
    t.get_by_role('button',name='Open',exact=True).click()
-   assert t.locator('.order').count()==2
+   assert t.locator('#positions .order').count()==2
    assert t.evaluate('document.documentElement.scrollWidth')<=w
    assert not errors,errors
    t.close()

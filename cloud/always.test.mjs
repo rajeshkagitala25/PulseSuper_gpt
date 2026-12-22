@@ -95,7 +95,7 @@ test('V3 check isolates secret, HTTP, origin, upgrade and subscription failures'
  response.webSocket.send=()=>{}
  await check(/socket passed/,200)
 })
-test('MCX monitor is isolated, shares one subscription, expires and rejects cross-site requests',async t=>{
+test('MCX monitor is isolated, shares one subscription, persists and rejects cross-site requests',async t=>{
  const now=Date.UTC(2026,11,22,12,30)
  t.mock.method(Date,'now',()=>now)
  const desk=new PaperDesk(context(),{UPSTOX_ANALYTICS_TOKEN:'unit'})
@@ -108,10 +108,10 @@ test('MCX monitor is isolated, shares one subscription, expires and rejects cros
  assert.equal((await control('start','https://wrong.test')).status,403)
  const first=await (await control('start')).json()
  try{
-  assert.equal(first.rows.length,5)
-  assert.equal(sent.data.mode,'ltpc')
+  assert.equal(first.rows.length,9)
+  assert.equal(sent.data.mode,'full')
   assert.ok(sent.data.instrumentKeys.every(k=>k.startsWith('MCX_FO|')))
-  assert.equal((await (await control('start')).json()).until,first.until)
+  assert.equal((await (await control('start')).json()).active,true)
   assert.equal(desk.engine,undefined)
   assert.equal((await desk.api('/state')).snapshot,null)
   assert.equal(typeof event,'function')
@@ -135,4 +135,88 @@ test('MCX calendar rolls and LTPC snapshot, stale and duplicate trades never inf
  assert.equal(rows[0].count,0)
  for(let i=0;i<2;i++)mcxUpdate(rows,packet(1,now),now)
  assert.equal(rows[0].count,1);assert.equal(rows[0].price,123.5)
+})
+test('MCX listener survives idle time, broker drop, restart, and respects durable disable',async t=>{
+ let now=Date.UTC(2026,11,22,12,30)
+ t.mock.method(Date,'now',()=>now)
+ const sockets=[]
+ t.mock.method(globalThis,'fetch',async url=>{
+  if(String(url).startsWith('https://api.'))return Response.json({data:{authorized_redirect_uri:'wss://stream.upstox.com/v3'}})
+  const ws={accept(){},send(){},close(){},addEventListener(k,fn){this['on'+k]=fn}}
+  sockets.push(ws);return {webSocket:ws}
+ })
+ const ctx=context(),env={UPSTOX_ANALYTICS_TOKEN:'unit'}
+ let desk=new PaperDesk(ctx,env)
+ const state=async()=> (await desk.fetch(new Request('https://desk.test/state'))).json()
+ const cmd=async action=>(await desk.fetch(new Request('https://desk.test/mcx',{method:'POST',headers:{origin:'https://desk.test','content-type':'application/json'},body:JSON.stringify({action})}))).json()
+ assert.equal((await state()).mcx.active,true)
+ await desk.alarm()
+ assert.equal(sockets.length,1)
+ now+=5000
+ await desk.alarm()
+ assert.equal((await state()).mcx.connected,true)
+ await sockets[0].onclose({code:1006})
+ assert.equal((await state()).mcx.active,true)
+ now+=4000
+ await desk.alarm()
+ assert.equal(sockets.length,2)
+ await sockets[0].onerror()
+ assert.equal((await state()).mcx.connected,true)
+ now+=660000
+ await desk.alarm();now+=9000;await desk.alarm()
+ assert.equal(sockets.length,3)
+ desk=new PaperDesk(ctx,env)
+ await desk.alarm()
+ assert.equal(sockets.length,4)
+ assert.equal((await cmd('stop')).active,false)
+ desk=new PaperDesk(ctx,env)
+ now+=120000;await desk.alarm()
+ assert.equal((await state()).mcx.active,false)
+ assert.equal(sockets.length,4)
+ assert.equal((await cmd('start')).connected,true)
+ assert.equal(sockets.length,5)
+})
+test('MCX requires consecutive bars, arms, waits for next quote, fills once, closes at bid and enforces cash',async()=>{
+ const {mcxPaper}=await import('../standalone/worker.mjs')
+ const b={day:'2026-12-22',count:0,net:0,losses:0,open:[],log:[],armed:[]}
+ const start=Date.UTC(2026,11,22,12,30)
+ function warm(mult){
+  const r={asset:'CRUDEOILM',key:'MCX_FO|unit',name:'Test',tick:1,mult,expiry:start+1e9}
+  for(let i=0;i<=30;i++){
+   r.price=6000+i
+   mcxPaper(b,r,{ask:r.price,bid:r.price-1,bidQty:1,askQty:1,volume:100*i},start+i*60000)
+  }
+  return r
+ }
+ assert.match(warm(100).reason,/cash/)
+ const r=warm(10)
+ assert.equal(b.armed.length,1)
+ assert.equal(b.open.length,0)
+ const quote={bid:6029,ask:6030,askQty:1,bidQty:1,volume:3001}
+ const t=start+1800000
+ mcxPaper(b,r,quote,t)
+ assert.equal(b.open.length,0)
+ mcxPaper(b,r,quote,t+100)
+ assert.equal(b.count,1)
+ const bid=b.open[0].target
+ mcxPaper(b,r,{...quote,bid,bidQty:0},t+200)
+ assert.equal(b.open.length,1)
+ mcxPaper(b,r,{...quote,bid,ask:bid+1},t+300)
+ assert.equal(b.log.length,1)
+ assert.equal(b.net,(bid-6030-(bid+6030)*.0005)*10)
+})
+test('MCX full V3 frame decodes bid, ask, volume and size once and rejects old frames',async()=>{
+ const {mcxUpdate}=await import('../standalone/worker.mjs')
+ const now=1797940000000,key='MCX_FO|123',rows=[{key,count:0,expiry:now+1e6}]
+ const num=n=>n<128?[n]:[n%128+128,...num(Math.floor(n/128))]
+ const blob=(i,a)=>[i*8+2,...num(a.length),...a]
+ const dbl=(i,n)=>[i*8+1,...new Uint8Array(new Float64Array([n]).buffer)]
+ const quote=[8,5,...dbl(2,5999),24,3,...dbl(4,6000)]
+ const market=[...blob(1,[...dbl(1,6000),16,...num(now)]),...blob(2,blob(1,quote)),48,...num(500)]
+ const entry=[...blob(1,new TextEncoder().encode(key)),...blob(2,blob(2,blob(1,market)))]
+ const bytes=Uint8Array.from([8,1,...blob(2,entry),24,...num(now)])
+ const received=[]
+ for(let i=0;i<2;i++)mcxUpdate(rows,bytes,now,(_,q)=>received.push(q))
+ assert.deepEqual(received,[{bid:5999,ask:6000,bidQty:5,askQty:3,volume:500}])
+ mcxUpdate([{key,expiry:now+1e6}],bytes,now+6000,()=>assert.fail('stale frame'))
 })

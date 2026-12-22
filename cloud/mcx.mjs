@@ -1,9 +1,12 @@
-// Read-only, bounded MCX monitoring. Independent of the equity engine and its journal.
 export function contractsFor(catalog,now){
- return Object.values(catalog).map(list=>list.find(([end])=>end>now)).filter(Boolean)
-  .map(([expiry,key,name])=>({expiry,key,name,count:0}))
+ return Object.entries(catalog).flatMap(([asset,list])=>{
+  const c=list.find(([end])=>end>now)
+  if(!c)return []
+  const [expiry,key,name,mult,tick]=c
+  return [{asset,expiry,key,name,mult,tick,count:0}]
+ })
 }
-export function mcxUpdate(list,bytes,now){
+export function mcxUpdate(list,bytes,now,onQuote){
  const message=wire.fields(bytes),type=message[1]?.[0]??0,frame=message[3]?.[0]
  if(type!==0&&type!==1)return
  const read=(f,n)=>wire.fields(f[n]?.[0]||new Uint8Array())
@@ -11,53 +14,120 @@ export function mcxUpdate(list,bytes,now){
   const entry=wire.fields(raw),key=new TextDecoder().decode(entry[1]?.[0])
   const row=list.find(r=>r.key===key)
   if(!row||row.expiry<=now)continue
-  const lt=read(read(entry,2),1),price=lt[1]?.[0],time=lt[2]?.[0]
+  const feed=read(entry,2),market=read(read(feed,2),1)
+  const lt=feed[2]?read(market,1):read(feed,1),price=lt[1]?.[0],time=lt[2]?.[0]
   if(!Number.isFinite(price)||price<=0||!Number.isSafeInteger(time)||time<=0||time>now+2000)continue
-  if(row.time&&(time<row.time||type===0||time===row.time&&price===row.price))continue
+  if(row.time&&(time<row.time||type===0||frame<row.frame||frame===row.frame&&time===row.time&&price===row.price))continue
   const fresh=type===1&&Number.isSafeInteger(frame)&&Math.abs(now-frame)<=5000&&Math.abs(now-time)<=5000
-  if(fresh)row.count++
+  const trade=time!==row.time||price!==row.price
+  if(fresh&&trade)row.count++
   Object.assign(row,{time,price,frame,fresh,initial:type===0})
+  if(fresh&&feed[2]&&onQuote){
+   const q=read(read(market,2),1)
+   onQuote(row,{bid:q[2]?.[0],ask:q[4]?.[0],bidQty:q[1]?.[0],askQty:q[3]?.[0],volume:market[6]?.[0]},frame)
+  }
  }
 }
-function endMcx(desk,status){
- const m=desk.mcx
- if(!m)return
- m.status=status;m.active=false
- clearTimeout(m.timer)
+function initMcx(desk){
+ const sql=desk.ctx.storage.sql
+ sql.exec('CREATE TABLE IF NOT EXISTS commodities (id TEXT PRIMARY KEY, payload TEXT)')
+ const saved=sql.exec("SELECT payload FROM commodities WHERE id='current'").toArray()[0]
+ if(!saved)return
+ const m=desk.mcx=JSON.parse(saved.payload)
+ m.book.armed=[];m.status=m.active?'Recovering':'Disabled'
+}
+function saveMcx(desk,id='current'){
+ const {rows,active,book,attempts}=desk.mcx
+ desk.ctx.storage.sql.exec('INSERT OR REPLACE INTO commodities(id,payload) VALUES (?,?)',id,JSON.stringify({rows,active,book,attempts}))
+}
+function dropMcx(m,reason){
  const ws=m.ws;m.ws=null
+ m.book.armed=[];m.status=reason
  try{ws?.close()}catch{}
+}
+async function scheduleMcx(desk,ms){
+ const storage=desk.ctx.storage,at=Date.now()+ms,prior=await storage.getAlarm()
+ if(!prior||prior>at||prior<=Date.now())await storage.setAlarm(at)
 }
 function mcxState(desk){
  const m=desk.mcx,now=Date.now()
  if(!m)return null
- if(m.active&&now>=m.until)endMcx(desk,'Monitor finished')
- return {rows:m.rows,status:m.status,active:m.active,until:m.until,now}
+ expireMcx(m.book,now)
+ const rows=m.rows.map(({bars,vol,...r})=>({...r,warm:bars?.length||0}))
+ return {rows,status:m.status,active:m.active,connected:!!m.ws,book:m.book,now,lastFrame:m.lastFrame,retry:m.retry,attempts:m.attempts}
+}
+function retryMcx(desk,m,reason){
+ if(desk.mcx!==m||!m.active)return
+ dropMcx(m,reason)
+ m.attempts=(m.attempts||0)+1
+ const ms=Math.min(120000,3000*2**Math.min(6,m.attempts-1))
+ m.retry=Date.now()+ms
+ saveMcx(desk)
+ return scheduleMcx(desk,ms)
+}
+async function maintainMcx(desk){
+ const m=desk.mcx,now=Date.now()
+ if(!m?.active)return
+ await scheduleMcx(desk,15000)
+ if(!m.active||m.connecting||desk.mcx!==m)return
+ if(m.book.day!==day(now)){
+  if(!m.book.open.length){
+   saveMcx(desk,m.book.day);m.book=newPaper(now)
+   for(const r of m.rows){delete r.min;r.count=0}
+  }else for(const o of m.book.open)o.exitReason='Previous session'
+ }
+ const next=contractsFor(mcxCatalog,now)
+ if(next.map(r=>r.key).join()!==m.rows.map(r=>r.key).join()){
+  dropMcx(m,'Rolling contracts')
+  m.rows=next.map(r=>m.rows.find(old=>old.key===r.key)||r)
+ }
+ if(!m.rows.length){m.status='Refresh the MCX instrument calendar';saveMcx(desk);return}
+ if(m.ws&&now-m.lastFrame>90000&&mcxHours(now))return retryMcx(desk,m,'No frames for 90 seconds')
+ if(m.ws||m.retry>now){saveMcx(desk);return}
+ m.connecting=true;m.status='Connecting to Upstox'
+ try{
+  const ws=await openSocket(desk.env.UPSTOX_ANALYTICS_TOKEN)
+  if(!m.active||desk.mcx!==m){ws.accept();ws.close();return}
+  m.ws=ws;m.lastFrame=Date.now();m.retry=0
+  const failed=reason=>{if(m.ws===ws)return retryMcx(desk,m,reason)}
+  ws.addEventListener('message',event=>{
+   if(m.ws!==ws||!m.active)return
+   if(typeof event.data==='string')return failed('Broker sent a text response')
+   const t=Date.now()
+   m.lastFrame=t
+   if(t-m.connectedAt>30000)m.attempts=0
+   if(m.book.day!==day(t)&&!m.book.open.length)return
+   try{
+    mcxUpdate(m.rows,new Uint8Array(event.data),t,(r,q,frame)=>{
+     if(mcxPaper(m.book,r,q,frame))saveMcx(desk)
+    })
+   }catch{return failed('MCX processing error')}
+  })
+  ws.addEventListener('close',e=>failed('Socket closed '+(e.code||'')))
+  ws.addEventListener('error',()=>failed('Socket error'))
+  m.connectedAt=Date.now()
+  subscribe(ws,m.rows.map(r=>r.key),'full')
+  if(m.ws===ws)m.status='Listening'
+ }catch(e){await retryMcx(desk,m,safeFailure(e))}
+ finally{m.connecting=false}
+}
+function mcxHours(now){
+ const d=new Date(now+19800000)
+ return d.getUTCDay()%6!==0&&d.getUTCHours()>=9
+}
+async function setMcx(desk,active){
+ const now=Date.now(),old=desk.mcx
+ if(old?.active===active){if(active)await scheduleMcx(desk,1000);return}
+ if(old){old.active=false;dropMcx(old,'Disabled')}
+ const m=desk.mcx={active,rows:old?.rows||contractsFor(mcxCatalog,now),book:old?.book||newPaper(now),attempts:0,status:active?'Starting':'Disabled'}
+ if(!active)for(const o of m.book.open)o.exitReason='Disabled · close on resume'
+ saveMcx(desk)
+ if(active)await maintainMcx(desk)
 }
 async function mcxControl(desk,req){
  if(req.method!=='POST'||req.headers.get('origin')!==new URL(req.url).origin||req.headers.get('content-type')!=='application/json')return reply({},403)
  const action=(await req.json().catch(()=>null))?.action
- if(action==='stop'){endMcx(desk,'Stopped');return reply(mcxState(desk))}
- if(action!=='start')return reply({},400)
- if(mcxState(desk)?.active)return reply(mcxState(desk))
- const now=Date.now(),rows=contractsFor(mcxCatalog,now)
- if(!rows.length)return reply({status:'Refresh the MCX instrument calendar.'},503)
- const m=desk.mcx={rows,active:true,status:'Connecting to Upstox',until:now+600000}
- const finish=status=>{if(desk.mcx===m&&m.active)endMcx(desk,status)}
- m.timer=setTimeout(()=>finish('Monitor finished'),600000)
- try{
-  const ws=await openSocket(desk.env.UPSTOX_ANALYTICS_TOKEN)
-  if(!m.active||desk.mcx!==m){ws.accept();ws.close();return reply(mcxState(desk))}
-  m.ws=ws
-  ws.addEventListener('message',event=>{
-   if(!m.active||desk.mcx!==m)return
-   if(Date.now()>=m.until)return finish('Monitor finished')
-   if(typeof event.data==='string')return finish('Unexpected broker message. Check MCX access.')
-   try{mcxUpdate(rows,new Uint8Array(event.data),Date.now())}
-   catch{finish('MCX frame could not be decoded')}
-  })
-  for(const type of ['error','close'])ws.addEventListener(type,()=>finish('MCX disconnected. Start again.'))
-  subscribe(ws,rows.map(r=>r.key),'ltpc')
-  if(m.active)m.status='V3 connected'
- }catch(e){finish(safeFailure(e))}
+ if(!['start','stop'].includes(action))return reply({},400)
+ await setMcx(desk,action==='start')
  return reply(mcxState(desk))
 }
