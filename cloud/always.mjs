@@ -11,21 +11,48 @@ function sessionWindow(ms){
  const local=new Date(ms+19800000),minutes=local.getUTCHours()*60+local.getUTCMinutes()
  return local.getUTCDay()%6!==0&&minutes>=540&&minutes<935
 }
-async function openSocket(token){
- if(!token)throw Error('Missing feed secret')
- const auth=await fetch('https://api.upstox.com/v3/feed/market-data-feed/authorize',{redirect:'error',headers:{Authorization:'Bearer '+token,Accept:'application/json'},signal:AbortSignal.timeout(8000)})
- if(!auth.ok)throw Error('Broker denied access')
- const url=new URL((await auth.json()).data.authorized_redirect_uri)
- if(url.protocol!=='wss:'||!url.hostname.endsWith('.upstox.com'))throw Error('Invalid feed origin')
+// Only locally generated messages and allowlisted broker codes reach the dashboard.
+class FeedFailure extends Error {}
+function safeFailure(e){
+ return e instanceof FeedFailure?e.message:'V3 setup failed. Retry verification.'
+}
+async function brokerFetch(stage,url,headers){
+ try{
+  return await fetch(url,{headers,redirect:'manual',signal:AbortSignal.timeout(10000)})
+ }catch(e){
+  throw new FeedFailure(stage+(e?.name==='TimeoutError'?' timed out.':' network request failed.'))
+ }
+}
+async function openSocket(raw){
+ const token=typeof raw==='string'?raw.trim().replace(/^Bearer\s+/i,'').trim():''
+ if(!token)throw new FeedFailure('Missing UPSTOX_ANALYTICS_TOKEN. Set it in Production runtime secrets.')
+ if(!/^[!-~]+$/.test(token)||/["']/.test(token)||token.length>8192)
+  throw new FeedFailure('Invalid token format. Paste the raw Analytics Token without quotes or embedded spaces.')
+ const auth=await brokerFetch('V3 authorisation','https://api.upstox.com/v3/feed/market-data-feed/authorize',{Authorization:'Bearer '+token,Accept:'application/json'})
+ const json=await auth.json().catch(()=>null)
+ if(!auth.ok||json?.status==='error'){
+  const code=json?.errors?.[0]?.errorCode??json?.errors?.[0]?.error_code
+  const hint=auth.status===401?' Check the current Analytics Token.':auth.status===429?' Retry later.':''
+  throw new FeedFailure('Upstox authorisation failed · HTTP '+auth.status+(typeof code==='string'&&/^UDAPI[0-9]{1,10}$/.test(code)?' · '+code:'')+'.'+hint)
+ }
+ let url
+ try{url=new URL(json?.data?.authorized_redirect_uri||json?.data?.authorizedRedirectUri)}
+ catch{throw new FeedFailure('V3 authorisation returned no usable socket address.')}
+ if(url.protocol!=='wss:'||!url.hostname.endsWith('.upstox.com')||url.username||url.password||url.port)
+  throw new FeedFailure('V3 socket address failed origin validation.')
  url.protocol='https:'
- const res=await fetch(url.href,{headers:{Upgrade:'websocket'},redirect:'error',signal:AbortSignal.timeout(10000)})
- if(!res.webSocket)throw Error('WebSocket unavailable')
+ const res=await brokerFetch('V3 WebSocket upgrade',url.href,{Upgrade:'websocket'})
+ if(!res.webSocket)throw new FeedFailure('Authorised. V3 WebSocket upgrade failed · HTTP '+res.status+'.')
  return res.webSocket
 }
 function subscribe(ws){
- ws.binaryType='arraybuffer'
- ws.accept()
- ws.send(new TextEncoder().encode(JSON.stringify({guid:crypto.randomUUID(),method:'sub',data:{mode:'full',instrumentKeys:wire.keys}})))
+ try{
+  ws.binaryType='arraybuffer'
+  ws.accept()
+ }catch{throw new FeedFailure('Authorised. Worker could not accept the V3 socket.')}
+ try{
+  ws.send(new TextEncoder().encode(JSON.stringify({guid:crypto.randomUUID(),method:'sub',data:{mode:'full',instrumentKeys:wire.keys}})))
+ }catch{throw new FeedFailure('V3 connected. Could not send the subscription.')}
 }
 export class PaperDesk{
  constructor(ctx,env){
@@ -41,9 +68,9 @@ export class PaperDesk{
    if(this.ws)return reply({message:this.meter.last>Date.now()-5000?'V3 connected · recent market frames received':'Socket connected. Waiting for fresh market frames.'})
    try{
     const ws=await openSocket(this.env.UPSTOX_ANALYTICS_TOKEN)
-    try{subscribe(ws)}finally{ws.close()}
+    try{subscribe(ws)}finally{try{ws.close()}catch{}}
     return reply({message:'Authorisation and V3 socket passed. Fresh ticks still require an open market.'})
-   }catch{return reply({message:'Unable to authorise or open V3. Check the read-only Worker secret and broker permissions.'},502)}
+   }catch(e){return reply({message:safeFailure(e)},502)}
   }
   if(!['/','/state','/control','/session'].includes(path))return reply({},404)
   if(path==='/state'){
@@ -125,7 +152,7 @@ export class PaperDesk{
    }
    this.status='V3 socket connected'
   }catch(e){
-   this.disconnect();this.status=e.message==='Unresolved prior position'?'Prior paper position unresolved':'Check credentials or storage · retry scheduled'
+   this.disconnect();this.status=e instanceof FeedFailure?safeFailure(e)+' Retry scheduled.':e.message==='Unresolved prior position'?'Prior paper position unresolved':'Check credentials or storage · retry scheduled'
    await this.ctx.storage.setAlarm(Date.now()+60000)
   }
  }
@@ -141,7 +168,7 @@ export default {
   if(password.length<24)return invalid('DASHBOARD_PASSWORD is too short.')
   const digest=s=>crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))
   const actual=await digest(req.headers.get('authorization')||''),expected=await digest('Basic '+btoa('owner:'+password))
-  if(!crypto.subtle.timingSafeEqual(actual,expected))return new Response('Authentication required',{status:401,headers:{'www-authenticate':'Basic realm="PulseSuper"','cache-control':'no-store'}})
+  if(!crypto.subtle.timingSafeEqual(actual,expected))return new Response('Authentication required',{status:401,headers:{'x-pulsesuper-build':'v3-check-2','www-authenticate':'Basic realm="PulseSuper"','cache-control':'no-store'}})
   if(new URL(req.url).pathname==='/wake')return reply({},404)
   const headers=new Headers(req.headers);headers.delete('authorization')
   return stub(env).fetch(new Request(req,{headers}))

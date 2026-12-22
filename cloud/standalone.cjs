@@ -3,12 +3,12 @@ const bridge=read('cloud/bridge.cjs')
 const section=(a,b)=>bridge.slice(bridge.indexOf(a),bridge.indexOf(b))
 function wrap(path){return '(()=>{const module={exports:{}};'+read(path)+';return module.exports})()'}
 const html=read('cloud/mobile.html').replace(/<section id=setup>.*?<\/section>/s,
- '<section id=setup><h2>Upstox V3 · Cloud runner</h2><p id=cloudStatus>Checking worker…</p><button id=verify>Verify broker</button><p id=verification></p></section>')
+ '<section id=setup><h2>Upstox V3 · Cloud runner</h2><p id=cloudStatus>Checking worker…</p><button id=verify>Verify broker</button><p id=verification role=status></p></section>')
  .replace("draw()}catch","draw();put('cloudStatus',data.runner+' · Weekdays 09:00–15:35 IST. This tab can close.')}catch")
  .replace('refresh();setInterval',`$('verify').onclick=async()=>{
- $('verify').disabled=true
+ $('verify').disabled=true;put('verification','Checking V3 authorisation and socket…')
  try{const r=await fetch('/verify',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})
- put('verification',(await r.json()).message||'Verification failed')}catch{put('verification','Verification failed')}
+ put('verification',r.status===401?'Sign in again.':(await r.json().catch(()=>null))?.message||'Verification failed · HTTP '+r.status)}catch{put('verification','Dashboard request failed. Check connectivity and sign-in.')}
  finally{$('verify').disabled=false}}
 refresh();setInterval`)
 const init=section('const prior=await api',' const feed=spawn').replace('if(saved)book.restore(saved.book)',`if(saved){

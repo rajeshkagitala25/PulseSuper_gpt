@@ -58,3 +58,40 @@ test('configuration errors identify the fix and never echo secret values',async(
   if(value)assert.ok(!JSON.stringify(body).includes(value))
  }
 })
+test('V3 check isolates secret, HTTP, origin, upgrade and subscription failures',async t=>{
+ const env={},desk=new PaperDesk(context(),env),origin='https://desk.test'
+ let handler=()=>{throw Error('private-value')},calls=0
+ t.mock.method(globalThis,'fetch',async (...args)=>{calls++;return handler(...args)})
+ async function check(pattern,status=502){
+  const r=await desk.fetch(new Request(origin+'/verify',{method:'POST',headers:{origin}}))
+  assert.equal(r.status,status)
+  const {message}=await r.json()
+  assert.match(message,pattern)
+  assert.doesNotMatch(message,/private-value|signed-url/)
+ }
+ await check(/Missing UPSTOX/)
+ env.UPSTOX_ANALYTICS_TOKEN='bad value'
+ await check(/format/)
+ assert.equal(calls,0)
+ env.UPSTOX_ANALYTICS_TOKEN='  Bearer private-value\n'
+ await check(/authorisation network/)
+ handler=()=>Response.json({errors:[{errorCode:'UDAPI100050',message:'private-value'}]},{status:401})
+ await check(/401.*UDAPI100050/)
+ handler=()=>Response.json({data:{authorized_redirect_uri:'wss://upstox.com.example.org/signed-url'}})
+ await check(/origin validation/)
+ let response={status:403},headers
+ handler=(url,opts)=>{
+  if(url.startsWith('https://api.upstox.com/')){
+   headers=opts.headers
+   return Response.json({data:{authorizedRedirectUri:'wss://stream.upstox.com/signed-url'}})
+  }
+  assert.equal(opts.headers.Authorization,undefined)
+  return response
+ }
+ await check(/upgrade failed.*403/)
+ assert.equal(headers.Authorization,'Bearer private-value')
+ response={webSocket:{accept(){},send(){throw Error('private-value')},close(){}}}
+ await check(/subscription/)
+ response.webSocket.send=()=>{}
+ await check(/socket passed/,200)
+})
