@@ -8,16 +8,49 @@ export default {async fetch(req,env){
  if(path==='/'&&req.method==='GET')return new Response(html,{headers:{'content-type':'text/html;charset=utf-8','cache-control':'no-store','content-security-policy':"default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self' wss://*.upstox.com; frame-ancestors 'none'"}})
  if(req.method==='POST'&&(!service&&req.headers.get('origin')!==u.origin||req.headers.get('content-type')!=='application/json'))return reply({},403)
  if(phone&&service)return reply({},403)
- if(phone&&path==='/authorize'&&req.method==='POST'){
-  const {token}=await req.json()
+ if(phone&&['/authorize','/relay'].includes(path)&&req.method==='POST'){
+  const token=String((await req.json()).token||'').trim().replace(/^Bearer\s+/i,'')
   if(typeof token!=='string'||token.length>8192||!token||/\s/.test(token))return reply({},400)
+  let stage='authorisation'
   try{
-   const response=await fetch('https://api.upstox.com/v3/feed/market-data-feed/authorize',{redirect:'error',headers:{Authorization:'Bearer '+token,Accept:'application/json'}})
-   if(!response.ok)return reply({},response.status===401||response.status===403?401:502)
-   const uri=new URL((await response.json()).data.authorized_redirect_uri)
-   if(uri.protocol!=='wss:'||!uri.hostname.endsWith('.upstox.com'))return reply({},502)
-   return reply({uri:uri.href})
-  }catch{return reply({},502)}
+   const response=await fetch('https://api.upstox.com/v3/feed/market-data-feed/authorize',{redirect:'error',signal:AbortSignal.timeout(10000),headers:{Authorization:'Bearer '+token,Accept:'application/json'}})
+   const json=await response.json().catch(()=>null)
+   if(!response.ok){
+    const code=String(json?.errors?.[0]?.errorCode||json?.errors?.[0]?.error_code||'')
+    return reply({stage,broker:response.status,code:/^UDAPI[0-9]+$/.test(code)?code:''},response.status===401?401:502)
+   }
+   stage='feed address'
+   const uri=new URL(json.data.authorized_redirect_uri||json.data.authorizedRedirectUri)
+   if(uri.protocol!=='wss:'||!uri.hostname.endsWith('.upstox.com')||uri.username||uri.password)return reply({stage},502)
+   if(path==='/authorize')return reply({uri:uri.href})
+   stage='relay socket'
+   uri.protocol='https:'
+   const upstream=await fetch(uri.href,{headers:{Upgrade:'websocket'},redirect:'error',signal:AbortSignal.timeout(10000)})
+   const socket=upstream.webSocket
+   if(!socket)return reply({stage,broker:upstream.status},502)
+   const encoder=new TextEncoder()
+   let closed=false
+   const stream=new ReadableStream({
+    start(controller){
+     const finish=()=>{if(!closed){closed=true;controller.close()}}
+     socket.binaryType='arraybuffer'
+     socket.addEventListener('close',finish)
+     socket.addEventListener('error',finish)
+     socket.addEventListener('message',({data})=>{
+      if(closed||typeof data==='string')return
+      try{
+       const ticks=relayWire.decode(new Uint8Array(data))
+       if(ticks.length)controller.enqueue(encoder.encode(JSON.stringify(ticks)+'\n'))
+      }catch{finish();socket.close()}
+     })
+     socket.accept()
+     socket.send(encoder.encode(JSON.stringify({guid:crypto.randomUUID(),method:'sub',data:{mode:'full',instrumentKeys:relayWire.keys}})))
+     controller.enqueue(encoder.encode('[]\n'))
+    },
+    cancel(){closed=true;socket.close()}
+   })
+   return new Response(stream,{headers:{'Content-Type':'application/x-ndjson','Cache-Control':'no-store, no-transform'}})
+  }catch{return reply({stage},502)}
  }
  if(req.method==='POST'&&!service&&!phone&&['/sync','/report'].includes(path))return reply({},403)
  const controls=async()=>Object.fromEntries((await q('SELECT * FROM controls').all()).results.map(r=>[r.name,r.value]))

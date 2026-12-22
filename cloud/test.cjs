@@ -76,3 +76,14 @@ test('Private phone authorisation disallows service access and cross-site submis
   assert.equal((await w.fetch(req,{})).status,403)
  }
 })
+test('V3 auth reports broker code without exposing input or upstream message',async t=>{
+ const w=(await import('./site.mjs')).default
+ const send=()=>w.fetch(new Request('https://unit.test/phone/authorize',{method:'POST',headers:{origin:'https://unit.test','oai-authenticated-user-id':'owner','content-type':'application/json'},body:JSON.stringify({token:'Bearer test-only'})}),{})
+ t.mock.method(globalThis,'fetch',async(url,opts)=>{
+  assert.equal(opts.headers.Authorization,'Bearer test-only')
+  return Response.json({errors:[{errorCode:'UDAPI100050',message:'test-only'}]},{status:401})
+ })
+ const response=await send()
+ assert.equal(response.status,401)
+ assert.deepEqual(await response.json(),{stage:'authorisation',broker:401,code:'UDAPI100050'})
+})
