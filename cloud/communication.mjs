@@ -13,6 +13,16 @@ function slackConfig(env){
 }
 const slackHook=env=>!!slackConfig(env).url
 const slackReady=env=>!!(env.SLACK_SIGNING_SECRET&&env.SLACK_TEAM_ID&&env.SLACK_USER_IDS?.trim())
+const slackKeys=['SLACK_WEBHOOK_URL','SLACK_TEAM_ID','SLACK_USER_IDS','SLACK_SIGNING_SECRET']
+function slackPresence(env){
+ return slackKeys.map(k=>typeof env[k]==='string'&&env[k].trim()?'1':'0').join('')
+}
+function slackDiagnostics(d,req){
+ const worker=req.headers.get('x-pulse-bindings'),desk=slackPresence(d.env)
+ const missing=bits=>slackKeys.filter((k,i)=>bits[i]!=='1').join(', ')||'none'
+ const edge=/^[01]{4}$/.test(worker||'')?missing(worker):'unknown'
+ return 'slack-3 · Missing in Worker — '+edge+' · Missing in runner — '+missing(desk)
+}
 function auditInit(d){
  const sql=d.ctx.storage.sql
  sql.exec("CREATE TABLE IF NOT EXISTS audit(id TEXT PRIMARY KEY, ts INTEGER, segment TEXT, action TEXT, ref TEXT, detail TEXT, delivery TEXT, tries INTEGER DEFAULT 0, due INTEGER, priority INTEGER)")
@@ -144,19 +154,22 @@ async function deliver(d){
   if(batch.length){
    sql.exec('INSERT OR REPLACE INTO slack_rate VALUES(1,?)',now+1100)
    await scheduleMcx(d,8000)
-   let ok=false,retry=true,delay=0
+   let ok=false,retry=true,delay=0,outcome='Network error'
    try{
     const text='PulseSuper · PAPER ONLY\n'+batch.map(describe).join('\n')
     const res=await fetch(url,{method:'POST',headers:{'content-type':'application/json'},
      body:JSON.stringify({text,mrkdwn:false}),redirect:'error',signal:AbortSignal.timeout(4000)})
-    ok=res.ok&&(await res.text()).trim()==='ok'
+    const body=(await res.text()).trim()
+    ok=res.ok&&body==='ok'
+    const known=['invalid_payload','no_service','no_service_id','no_team','invalid_token','channel_not_found','channel_is_archived','action_prohibited','team_disabled','no_active_hooks','no_text','posting_to_general_channel_denied']
+    outcome='HTTP '+res.status+(known.includes(body)?' · '+body:res.ok&&!ok?' · unexpected response':'')
     retry=res.status===429||res.status>=500||res.status===408
     if(res.status===429)delay=Math.max(1,Number(res.headers.get('retry-after'))||1)*1000
-   }catch{}
+   }catch(e){if(['TimeoutError','AbortError'].includes(e?.name))outcome='Request timeout'}
    const at=Date.now()
    if(delay)sql.exec('INSERT OR REPLACE INTO slack_rate VALUES(1,?)',at+delay)
-   for(const x of batch)sql.exec('UPDATE audit SET delivery=?,tries=tries+1,due=? WHERE id=?',
-    ok?'sent':retry&&x.tries<4?'queued':'failed',at+Math.max(delay,2000*2**x.tries),x.id)
+   for(const x of batch)sql.exec('UPDATE audit SET delivery=?,tries=tries+1,due=?,detail=? WHERE id=?',
+    ok?'sent':retry&&x.tries<4?'queued':'failed',at+Math.max(delay,2000*2**x.tries),JSON.stringify({...JSON.parse(x.detail),transport:outcome}),x.id)
   }
  }
  const due=next()
@@ -241,8 +254,8 @@ async function slackCommand(d,req){
  audit(d,'System','Query',{user,reason:['positions','status','health','trend','pnl','explain','accuracy','report','rejected'].includes(verb)?verb:'help'},'',0)
  return reply({response_type:'ephemeral',text:'PulseSuper · PAPER ONLY\n'+result.slice(0,2800)})
 }
-function auditPage(d,url){
+function auditPage(d,url,req){
  const q=(url.searchParams.get('q')||'').trim().slice(0,80),before=Number(url.searchParams.get('before'))||Number.MAX_SAFE_INTEGER
  const rows=d.ctx.storage.sql.exec("SELECT rowid AS cursor,* FROM audit WHERE rowid<? AND (?='' OR instr(lower(segment||' '||action||' '||ref||' '||detail||' '||delivery),lower(?))>0) ORDER BY rowid DESC LIMIT 100",before,q,q).toArray()
- return reply({alerts:slackHook(d.env),alertIssue:slackConfig(d.env).issue,commands:slackReady(d.env),fault:!!d.auditFault,rows:rows.map(r=>({...r,summary:describe(r),detail:JSON.parse(r.detail)}))})
+ return reply({diagnostics:slackDiagnostics(d,req),alerts:slackHook(d.env),alertIssue:slackConfig(d.env).issue,commands:slackReady(d.env),fault:!!d.auditFault,rows:rows.map(r=>({...r,summary:describe(r),detail:JSON.parse(r.detail)}))})
 }

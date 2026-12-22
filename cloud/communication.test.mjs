@@ -121,3 +121,26 @@ test('Webhook alone works with surrounding whitespace and no user ID',async t=>{
  assert.equal((await send()).status,200);await d.sending
  assert.equal(target,expected);assert.equal(events()[0].delivery,'sent')
 })
+test('Authenticated audit compares Worker and runner without exposing or trusting caller bindings',async t=>{
+ const {env}=fixture(t)
+ crypto.subtle.timingSafeEqual=(a,b)=>Buffer.from(a).equals(Buffer.from(b));t.after(()=>delete crypto.subtle.timingSafeEqual)
+ const outer={...env,DASHBOARD_PASSWORD:'z'.repeat(32),SLACK_WEBHOOK_URL:'https://hooks.slack.com/services/A/B/private'}
+ const req=new Request(base+'/audit',{headers:{authorization:'Basic '+btoa('owner:'+outer.DASHBOARD_PASSWORD),'x-pulse-bindings':'0000'}})
+ const body=await (await worker.fetch(req,outer)).json()
+ assert.match(body.diagnostics,/Worker — none · Missing in runner — SLACK_WEBHOOK_URL$/)
+ assert.doesNotMatch(JSON.stringify(body),/private|test key|U1,U2|hooks.slack.com/)
+})
+test('Delivery diagnostics retain only status or recognised Slack errors',async t=>{
+ const {send,d,events,advance}=fixture(t,true)
+ let body='no_service'
+ t.mock.method(globalThis,'fetch',async()=>new Response(body,{status:404}))
+ await send();await d.sending
+ assert.equal(JSON.parse(events()[0].detail).transport,'HTTP 404 · no_service')
+ advance(60000);body='sensitive upstream message'
+ await send();await d.sending
+ assert.equal(JSON.parse(events()[1].detail).transport,'HTTP 404')
+ assert.doesNotMatch(JSON.stringify(events()),/sensitive/)
+})
+test('Cloudflare deployments retain dashboard variables',()=>{
+ assert.equal(JSON.parse(readFileSync('wrangler.jsonc','utf8')).keep_vars,true)
+})

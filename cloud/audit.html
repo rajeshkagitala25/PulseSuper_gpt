@@ -1,6 +1,7 @@
 <section style="overflow-wrap:anywhere">
 <h2>Slack &amp; audit</h2>
 <p id=deliveryStatus role=status>Check connection settings and recent events.</p>
+<p id=slackBindings></p>
 <p><button id=testSlack>Send Slack test</button></p>
 <form id=journalSearch><input id=journalQuery aria-label="Search audit" placeholder="Trade ID, market or reason" maxlength=80 style="max-width:100%"> <button>Check &amp; search</button></form>
 <p><button id=olderEvents disabled>Older events</button> <button id=exportEvents disabled>Export page · JSON</button></p>
@@ -13,7 +14,13 @@
  el('testSlack').onclick=async()=>{
   try{
    const r=await fetch('/slack/test',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})
-   el('deliveryStatus').textContent=(await r.json()).message||'Test unavailable'
+   const result=await r.json()
+   el('slackBindings').textContent=result.diagnostics||''
+   el('deliveryStatus').textContent=result.message||'Test unavailable'
+   if(r.ok){
+    el('journalQuery').value='Test'
+    setTimeout(()=>{if(el('journalQuery').value==='Test')showEvents()},5500)
+   }
   }catch{el('deliveryStatus').textContent='Check dashboard sign-in'}
  }
  async function showEvents(before=''){
@@ -25,11 +32,12 @@
    const res=await fetch('/audit?'+new URLSearchParams({before,q:el('journalQuery').value}))
    if(!res.ok)throw Error()
    const result=await res.json()
+   el('slackBindings').textContent=result.diagnostics||''
    rows=result.rows
    status.textContent=(result.fault?'Audit degraded · ':'')+'Alerts '+(result.alerts?'configured':'off')+' · Commands '+(result.commands?'configured':'off')+' · '+rows.length+' events'+(result.alertIssue?' · '+result.alertIssue:'')
    for(const r of rows){
     const entry=document.createElement('details'),title=document.createElement('summary'),detail=document.createElement('pre')
-    title.textContent=r.delivery+' · '+r.summary
+    title.textContent=[r.delivery,r.detail?.transport,r.summary].filter(Boolean).join(' · ')
     detail.textContent=JSON.stringify(r,null,2)
     detail.style.whiteSpace='pre-wrap'
     entry.style.paddingBlock='8px'
