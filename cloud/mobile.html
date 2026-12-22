@@ -17,7 +17,7 @@
 <div class=cols><section><div class=row><h2>Decision journal</h2><a id=journal href="/session" download="session.json" hidden>Export session ↓</a></div><div id=decisions></div></section>
 <section><h2>Paper account</h2><p>Realised P&amp;L</p><div id=pnl class=amount>—</div><p id=summary>No session yet</p><div id=account></div></section></div></div>
 <div data-view=Markets hidden><div class=cols><section><div class=row><h2>Market structure</h2><select id=pick aria-label="Instrument"></select></div><p id=quote>Waiting for live quotes</p><div id=chart></div><p id=reason></p><div id=checks></div></section><section><h2>Watchlist</h2><div id=watch></div></section></div></div>
-<div data-view=Model hidden><div class=cols><section><h2>Lead agent</h2><p id=policy></p><p id=progress></p><div id=result></div><p>Training requires 30 labelled days and 200 outcomes. Forward results must pass review before activation.</p><button id=approve disabled>Approve next session</button> <button id=rollback disabled>Use rules next session</button></section><section><h2>Signal quality</h2><p>Ranking score · not a win probability</p><div id=weights></div></section></div></div>
+<div data-view=Model hidden><div class=cols><section><h2>Lead agent</h2><p id=policy></p><p id=progress></p><div id=result></div><div id=accuracy></div><p>Win rate counts positive net outcomes. Research breakouts use fixed exits. Paper trades include portfolio limits, trailing stops and partial exits.</p><p>Training requires 30 labelled days and 200 outcomes. Forward results must pass review before activation.</p><button id=approve disabled>Approve next session</button> <button id=rollback disabled>Use rules next session</button></section><section><h2>Signal quality</h2><p>Ranking score · not a win probability</p><div id=weights></div></section></div></div>
 <div data-view=Readiness hidden><section><h2>Session readiness</h2><div id=ready></div></section><section><h2>Account limits</h2><div id=limits></div></section></div>
 <div data-view=Settings hidden>
 <section id=setup><h2>Upstox V3 · Full feed</h2><p>Keep this tab visible and your phone awake. Closing it stops the mobile feed. Use the read-only Analytics Token or a standard Upstox session token. Only feed authorisation is requested. Connect live feed checks access and starts paper trading. Verify broker only tests the connection. If the browser socket fails, the server retries through a relay. Tokens are not saved.</p><input id=secret type=password autocomplete=off placeholder="Upstox token" aria-label="Upstox token"><nav><button id=verify>Verify broker</button><button id=connect>Connect live feed</button><button id=train>Review training</button></nav><p id=phoneStatus role=status></p><a href="https://github.com/rajeshkagitala25/PulseSuper_gpt/blob/main/CLOUD.md">View cloud setup ↗</a> · <a href="https://github.com/rajeshkagitala25/PulseSuper_gpt/blob/main/UNATTENDED.md">Run with phone closed ↗</a></section>
@@ -164,6 +164,12 @@ function draw(){
  put('policy',(s?.policy||'Rules')+' · Next session: '+(c.active||'rules'))
  put('progress',(s?.progress?.days||0)+' training days · '+(s?.progress?.n||0)+' outcomes · '+(s?.pendingCount||0)+' pending')
  put('result',m?'Model '+m.version+' · holdout Brier '+m.report.brier.toFixed(3)+' · net '+fmt(m.report.net)+' R vs '+fmt(m.report.base)+' R baseline · '+m.shadow.n+' forward decisions':'Collecting observations')
+ put('accuracy','')
+ const rate=(w,n)=>n&&Number.isFinite(w)?w+'/'+n+' · '+(100*w/n).toFixed(1)+'%':'No measured results'
+ const log=s?.book?.log||[]
+ line('accuracy','Paper wins · '+(day||'latest session'),rate(log.filter(o=>o.net>0).length,log.length))
+ line('accuracy','Holdout wins',rate(m?.report?.wins,m?.report?.accepted))
+ line('accuracy','Forward shadow wins',rate(m?.shadow?.wins,m?.shadow?.accepted))
  $('journal').hidden=!s
  displayBoard(s,online)
  if(!s)return

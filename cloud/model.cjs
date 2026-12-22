@@ -22,16 +22,16 @@ function fit(a){
  return weights
 }
 function stats(rows,w){
- let accepted=0,net=0,base=0,brier=0,threshold=0
+ let wins=0,accepted=0,net=0,base=0,brier=0,threshold=0
  for(const s of rows){
   const p=predict(w,s.x)
   brier+=(p-Number(s.r>0))**2
   if(!s.eligible)continue
   threshold++
   base+=s.r
-  if(p>=.5){accepted++;net+=s.r}
+  if(p>=.5){accepted++;net+=s.r;if(s.r>0)wins++}
  }
- return {accepted,net,base,threshold,brier:brier/rows.length}
+ return {wins,accepted,net,base,threshold,brier:brier/rows.length}
 }
 function train(rows){
  const a=rows.filter(s=>s.x?.length===11&&s.x.every(Number.isFinite)&&Number.isFinite(s.r)&&s.t<s.end&&s.day===day(s.t)&&s.day===day(s.end)).sort((a,b)=>a.t-b.t)
@@ -83,10 +83,10 @@ module.exports={features,predict,fit,train,observe,day,stats}
 
 function review(model,rows){
  const shadowRows=rows.filter(s=>s.version===model.version&&s.day>model.version&&s.eligible&&Number.isFinite(s.p))
- const shadow={days:new Set(shadowRows.map(s=>s.day)).size,n:shadowRows.length,base:0,net:0,accepted:0}
+ const shadow={days:new Set(shadowRows.map(s=>s.day)).size,n:shadowRows.length,base:0,net:0,wins:0,accepted:0}
  for(const s of shadowRows){
   shadow.base+=s.r
-  if(s.p>=.5){shadow.net+=s.r;shadow.accepted++}
+  if(s.p>=.5){shadow.net+=s.r;shadow.accepted++;if(s.r>0)shadow.wins++}
  }
  const complete=shadow.n>=30&&shadow.days>=5
  return {...model,shadow,complete,approvedForReview:!!(model.qualified&&complete&&shadow.accepted>=10&&shadow.net>0&&shadow.net>shadow.base)}

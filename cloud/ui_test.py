@@ -10,6 +10,10 @@ with sync_playwright() as p:
    state={'today':'2026-12-22','controls':{},'snapshot':None,'model':None,'active':None,'runner':'Offline'}
    def handle(r):
     if r.request.url.endswith('/'):r.fulfill(body=html,content_type='text/html')
+    elif r.request.url.endswith('/mcx'):
+     now=int(time.time()*1000)
+     state['mcx']={'active':r.request.post_data_json['action']=='start','status':'Test','until':now+600000,'now':now,'rows':[{'name':'Test future','time':now,'price':100,'count':1,'fresh':True}]}
+     r.fulfill(json=state['mcx'])
     else:r.fulfill(json=state)
    t.route('https://local.test/**',handle)
    t.goto('https://local.test/')
@@ -18,6 +22,16 @@ with sync_playwright() as p:
    for name in ['Markets','Model','Readiness','Settings','Orchestrator']:
     t.get_by_role('button',name=name,exact=True).click()
     assert t.evaluate('document.documentElement.scrollWidth')<=w,(name,w)
+   if kind.startswith('standalone'):
+    t.get_by_role('button',name='MCX ticks').click()
+    t.get_by_role('button',name='Start live ticks').click()
+    t.get_by_text('Test future').wait_for()
+    assert t.locator('#mcxCount').inner_text()=='1 live updates'
+    assert t.evaluate('document.documentElement.scrollWidth')<=w
+    t.get_by_role('button',name='Stop monitor').click()
+    t.get_by_role('button',name='Start live ticks').wait_for()
+    state.pop('mcx')
+    t.get_by_role('button',name='Orchestrator').click()
    t.locator('#channels button').first.click()
    assert t.locator('#filters').inner_text().find('Nifty 50')>=0
    t.locator('#channels button').first.click()

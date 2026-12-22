@@ -40,4 +40,4 @@ function decode(a){
  }
  return events
 }
-module.exports={keys,decode}
+module.exports={keys,decode,fields}

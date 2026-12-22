@@ -95,3 +95,44 @@ test('V3 check isolates secret, HTTP, origin, upgrade and subscription failures'
  response.webSocket.send=()=>{}
  await check(/socket passed/,200)
 })
+test('MCX monitor is isolated, shares one subscription, expires and rejects cross-site requests',async t=>{
+ const now=Date.UTC(2026,11,22,12,30)
+ t.mock.method(Date,'now',()=>now)
+ const desk=new PaperDesk(context(),{UPSTOX_ANALYTICS_TOKEN:'unit'})
+ let event,closed=0,sent
+ t.mock.method(globalThis,'fetch',async url=>String(url).startsWith('https://api.')?Response.json({data:{authorized_redirect_uri:'wss://stream.upstox.com/v3'}}):{webSocket:{
+  accept(){},send(data){sent=JSON.parse(new TextDecoder().decode(data))},close(){closed++},
+  addEventListener(type,fn){if(type==='message')event=fn}
+ }})
+ const control=(action,origin='https://desk.test')=>desk.fetch(new Request('https://desk.test/mcx',{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify({action})}))
+ assert.equal((await control('start','https://wrong.test')).status,403)
+ const first=await (await control('start')).json()
+ try{
+  assert.equal(first.rows.length,5)
+  assert.equal(sent.data.mode,'ltpc')
+  assert.ok(sent.data.instrumentKeys.every(k=>k.startsWith('MCX_FO|')))
+  assert.equal((await (await control('start')).json()).until,first.until)
+  assert.equal(desk.engine,undefined)
+  assert.equal((await desk.api('/state')).snapshot,null)
+  assert.equal(typeof event,'function')
+ }finally{await control('stop')}
+ assert.equal(closed,1)
+})
+test('MCX calendar rolls and LTPC snapshot, stale and duplicate trades never inflate live count',async()=>{
+ const {contractsFor,mcxUpdate}=await import('../standalone/worker.mjs')
+ const now=1797940000000,key='MCX_FO|123',rows=contractsFor({test:[[now-1,'old','old'],[now+50000,key,'next']]},now)
+ assert.equal(rows[0].key,key)
+ const num=n=>n<128?[n]:[n%128+128,...num(Math.floor(n/128))]
+ const blob=(i,a)=>[i*8+2,...num(a.length),...a]
+ function packet(type,time){
+  const lt=[9,...new Uint8Array(new Float64Array([123.5]).buffer),16,...num(time)]
+  const entry=[...blob(1,new TextEncoder().encode(key)),...blob(2,blob(1,lt))]
+  return Uint8Array.from([8,type,...blob(2,entry),24,...num(now)])
+ }
+ mcxUpdate(rows,packet(0,now-11000),now)
+ assert.equal(rows[0].initial,true)
+ mcxUpdate(rows,packet(1,now-8000),now)
+ assert.equal(rows[0].count,0)
+ for(let i=0;i<2;i++)mcxUpdate(rows,packet(1,now),now)
+ assert.equal(rows[0].count,1);assert.equal(rows[0].price,123.5)
+})

@@ -45,13 +45,13 @@ async function openSocket(raw){
  if(!res.webSocket)throw new FeedFailure('Authorised. V3 WebSocket upgrade failed · HTTP '+res.status+'.')
  return res.webSocket
 }
-function subscribe(ws){
+function subscribe(ws,instrumentKeys=wire.keys,mode='full'){
  try{
   ws.binaryType='arraybuffer'
   ws.accept()
  }catch{throw new FeedFailure('Authorised. Worker could not accept the V3 socket.')}
  try{
-  ws.send(new TextEncoder().encode(JSON.stringify({guid:crypto.randomUUID(),method:'sub',data:{mode:'full',instrumentKeys:wire.keys}})))
+  ws.send(new TextEncoder().encode(JSON.stringify({guid:crypto.randomUUID(),method:'sub',data:{mode,instrumentKeys}})))
  }catch{throw new FeedFailure('V3 connected. Could not send the subscription.')}
 }
 export class PaperDesk{
@@ -63,6 +63,7 @@ export class PaperDesk{
  async fetch(req){
   const path=new URL(req.url).pathname
   if(path==='/wake'){await this.wake();return reply({ok:true})}
+  if(path==='/mcx')return mcxControl(this,req)
   if(path==='/verify'){
    if(req.method!=='POST'||req.headers.get('origin')!==new URL(req.url).origin)return reply({},403)
    if(this.ws)return reply({message:this.meter.last>Date.now()-5000?'V3 connected · recent market frames received':'Socket connected. Waiting for fresh market frames.'})
@@ -82,7 +83,7 @@ export class PaperDesk{
     for(const [i,b] of this.engine.bars)Object.assign(state.snapshot.rows[i],{price:b.p,t:this.engine.book.last[i]})
    }
    if(state.snapshot)delete state.snapshot.bars
-   return reply({...state,runner:this.status})
+   return reply({...state,runner:this.status,mcx:mcxState(this)})
   }
   const headers=new Headers(req.headers)
   headers.set('oai-authenticated-user-id','owner')
@@ -168,7 +169,7 @@ export default {
   if(password.length<24)return invalid('DASHBOARD_PASSWORD is too short.')
   const digest=s=>crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))
   const actual=await digest(req.headers.get('authorization')||''),expected=await digest('Basic '+btoa('owner:'+password))
-  if(!crypto.subtle.timingSafeEqual(actual,expected))return new Response('Authentication required',{status:401,headers:{'x-pulsesuper-build':'v3-check-2','www-authenticate':'Basic realm="PulseSuper"','cache-control':'no-store'}})
+  if(!crypto.subtle.timingSafeEqual(actual,expected))return new Response('Authentication required',{status:401,headers:{'x-pulsesuper-build':'mcx-1','www-authenticate':'Basic realm="PulseSuper"','cache-control':'no-store'}})
   if(new URL(req.url).pathname==='/wake')return reply({},404)
   const headers=new Headers(req.headers);headers.delete('authorization')
   return stub(env).fetch(new Request(req,{headers}))
