@@ -95,3 +95,29 @@ test('Webhook network failure stays isolated and retries stop after five attempt
  assert.equal(events()[0].tries,5);assert.equal(events()[0].delivery,'failed')
  assert.doesNotMatch(JSON.stringify(events()),/private diagnostics/)
 })
+test('Missing, blank and malformed webhook diagnostics never reveal credentials or send',async t=>{
+ const {d,env,send,events}=fixture(t)
+ let calls=0
+ t.mock.method(globalThis,'fetch',async()=>{calls++;return new Response('ok')})
+ for(const [value,pattern] of [[undefined,/missing/],['   ',/empty/],['https://hooks.slack.com.example.org/services/A/B/hidden',/invalid format/],['"https://hooks.slack.com/services/A/B/hidden"',/invalid format/]]){
+  env.SLACK_WEBHOOK_URL=value
+  const res=await send()
+  assert.equal(res.status,409)
+  const {message}=await res.json()
+  assert.match(message,pattern)
+  const data=await (await d.fetch(new Request(base+'/audit'))).json()
+  assert.equal(data.alertIssue,message)
+  assert.doesNotMatch(JSON.stringify(data),/hidden/)
+ }
+ assert.equal(events().length,0);assert.equal(calls,0)
+})
+test('Webhook alone works with surrounding whitespace and no user ID',async t=>{
+ const {d,env,send,events}=fixture(t,true)
+ delete env.SLACK_USER_IDS
+ const expected=env.SLACK_WEBHOOK_URL
+ env.SLACK_WEBHOOK_URL=' \n'+expected+'\r\n'
+ let target
+ t.mock.method(globalThis,'fetch',async url=>{target=url;return new Response('ok')})
+ assert.equal((await send()).status,200);await d.sending
+ assert.equal(target,expected);assert.equal(events()[0].delivery,'sent')
+})

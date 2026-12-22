@@ -26,7 +26,7 @@
    if(!res.ok)throw Error()
    const result=await res.json()
    rows=result.rows
-   status.textContent=(result.fault?'Audit degraded · ':'')+'Alerts '+(result.alerts?'configured':'off')+' · Commands '+(result.commands?'configured':'off')+' · '+rows.length+' events'
+   status.textContent=(result.fault?'Audit degraded · ':'')+'Alerts '+(result.alerts?'configured':'off')+' · Commands '+(result.commands?'configured':'off')+' · '+rows.length+' events'+(result.alertIssue?' · '+result.alertIssue:'')
    for(const r of rows){
     const entry=document.createElement('details'),title=document.createElement('summary'),detail=document.createElement('pre')
     title.textContent=r.delivery+' · '+r.summary

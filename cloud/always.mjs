@@ -80,7 +80,8 @@ export class PaperDesk{
   if(path==='/slack/commands')return slackCommand(this,req)
   if(path==='/slack/test'){
    if(req.method!=='POST'||req.headers.get('origin')!==new URL(req.url).origin||req.headers.get('content-type')!=='application/json')return reply({},403)
-   if(!slackHook(this.env))return reply({message:'Set SLACK_WEBHOOK_URL in Cloudflare first.'},409)
+   const {issue}=slackConfig(this.env)
+   if(issue)return reply({message:issue},409)
    const id='test/'+Math.floor(Date.now()/60000)
    audit(this,'System','Test',{reason:'Private paper alerts enabled'},'',1,id)
    const row=this.ctx.storage.sql.exec('SELECT delivery FROM audit WHERE id=?',id).toArray()[0]
@@ -219,7 +220,7 @@ export default {
   if(password.length<24)return invalid('DASHBOARD_PASSWORD is too short.')
   const digest=s=>crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))
   const actual=await digest(req.headers.get('authorization')||''),expected=await digest('Basic '+btoa('owner:'+password))
-  if(!crypto.subtle.timingSafeEqual(actual,expected))return new Response('Authentication required',{status:401,headers:{'x-pulsesuper-build':'slack-1','www-authenticate':'Basic realm="PulseSuper"','cache-control':'no-store'}})
+  if(!crypto.subtle.timingSafeEqual(actual,expected))return new Response('Authentication required',{status:401,headers:{'x-pulsesuper-build':'slack-2','www-authenticate':'Basic realm="PulseSuper"','cache-control':'no-store'}})
   if(new URL(req.url).pathname==='/wake')return reply({},404)
   const headers=new Headers(req.headers);headers.delete('authorization')
   return stub(env).fetch(new Request(req,{headers}))

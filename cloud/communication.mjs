@@ -1,7 +1,17 @@
 // Owner-only SQLite journal. Outbound delivery is optional and never awaited by a feed.
 const istTime=t=>new Date(t+19800000).toISOString().slice(0,19).replace('T',' ')+' IST'
 const tradeRef=o=>o.id||'M-'+o.key.split('|').pop()+'-'+o.created
-const slackHook=env=>/^https:\/\/hooks\.slack\.com\/services\/[\w-]+\/[\w-]+\/[\w-]+$/.test(env.SLACK_WEBHOOK_URL||'')
+function slackConfig(env){
+ const raw=env.SLACK_WEBHOOK_URL
+ if(raw==null)return {issue:'SLACK_WEBHOOK_URL missing. Add it in pulsesuper-gpt → Production → Settings → Variables and Secrets, then deploy.'}
+ if(typeof raw!=='string')return {issue:'Use a runtime Secret for SLACK_WEBHOOK_URL.'}
+ const url=raw.trim()
+ if(!url)return {issue:'SLACK_WEBHOOK_URL is empty. Paste the full incoming webhook URL and deploy.'}
+ if(!/^https:\/\/hooks\.slack\.com\/services\/[\w-]+\/[\w-]+\/[\w-]+$/.test(url))
+  return {issue:'SLACK_WEBHOOK_URL has an invalid format. Copy the full https://hooks.slack.com/services/… URL from Incoming Webhooks without quotes or a curl command.'}
+ return {url}
+}
+const slackHook=env=>!!slackConfig(env).url
 const slackReady=env=>!!(env.SLACK_SIGNING_SECRET&&env.SLACK_TEAM_ID&&env.SLACK_USER_IDS?.trim())
 function auditInit(d){
  const sql=d.ctx.storage.sql
@@ -123,6 +133,8 @@ function kickSlack(d){
  d.ctx.waitUntil?.(d.sending)
 }
 async function deliver(d){
+ const {url}=slackConfig(d.env)
+ if(!url)return
  const sql=d.ctx.storage.sql,now=Date.now()
  const next=()=>sql.exec("SELECT MIN(due) AS due FROM audit WHERE delivery='queued'").toArray()[0]?.due
  const rate=()=>sql.exec('SELECT next FROM slack_rate WHERE id=1').toArray()[0]?.next||0
@@ -135,7 +147,7 @@ async function deliver(d){
    let ok=false,retry=true,delay=0
    try{
     const text='PulseSuper · PAPER ONLY\n'+batch.map(describe).join('\n')
-    const res=await fetch(d.env.SLACK_WEBHOOK_URL,{method:'POST',headers:{'content-type':'application/json'},
+    const res=await fetch(url,{method:'POST',headers:{'content-type':'application/json'},
      body:JSON.stringify({text,mrkdwn:false}),redirect:'error',signal:AbortSignal.timeout(4000)})
     ok=res.ok&&(await res.text()).trim()==='ok'
     retry=res.status===429||res.status>=500||res.status===408
@@ -232,5 +244,5 @@ async function slackCommand(d,req){
 function auditPage(d,url){
  const q=(url.searchParams.get('q')||'').trim().slice(0,80),before=Number(url.searchParams.get('before'))||Number.MAX_SAFE_INTEGER
  const rows=d.ctx.storage.sql.exec("SELECT rowid AS cursor,* FROM audit WHERE rowid<? AND (?='' OR instr(lower(segment||' '||action||' '||ref||' '||detail||' '||delivery),lower(?))>0) ORDER BY rowid DESC LIMIT 100",before,q,q).toArray()
- return reply({alerts:slackHook(d.env),commands:slackReady(d.env),fault:!!d.auditFault,rows:rows.map(r=>({...r,summary:describe(r),detail:JSON.parse(r.detail)}))})
+ return reply({alerts:slackHook(d.env),alertIssue:slackConfig(d.env).issue,commands:slackReady(d.env),fault:!!d.auditFault,rows:rows.map(r=>({...r,summary:describe(r),detail:JSON.parse(r.detail)}))})
 }
