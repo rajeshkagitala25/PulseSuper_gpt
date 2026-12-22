@@ -119,7 +119,7 @@ class Book{
   const qty=Math.floor(Math.min(setup.askSize??Infinity,cash/(p*1.0005),this.capped?500/(p-setup.stop+p*.001):Infinity))
   if(!Number.isFinite(qty)||qty<1||!(setup.stop>0&&setup.stop<p&&p<setup.target))return
   if(this.open.some(x=>cluster(x.i)===cluster(i)))return
-  const trade={...setup,initialStop:setup.stop,i,qty,initialQty:qty,entry:p,mark:bid,t}
+  const trade={...setup,trigger:setup.entry,initialStop:setup.stop,i,qty,initialQty:qty,entry:p,mark:bid,t}
   this.open.push(trade);this.count++
   this.record(trade,t,'Opened',qty+' units at ask')
  }

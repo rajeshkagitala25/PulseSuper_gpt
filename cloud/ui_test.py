@@ -1,7 +1,7 @@
 import os,json,pathlib,time
 from playwright.sync_api import sync_playwright
 with sync_playwright() as p:
- b=p.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH'),args=['--no-sandbox'])
+ b=p.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH'),args=['--no-sandbox','--disable-gpu','--disable-dev-shm-usage','--disable-software-rasterizer'])
  for kind in ['dist/server/index.js','standalone/worker.mjs']:
   html=json.JSONDecoder().raw_decode(pathlib.Path(kind).read_text()[11:])[0]
   for w in [1376,390]:
@@ -10,6 +10,7 @@ with sync_playwright() as p:
    state={'today':'2026-12-22','controls':{},'snapshot':None,'model':None,'active':None,'runner':'Offline','mcx':{'active':False,'now':1,'rows':[]}}
    def handle(r):
     if r.request.url.endswith('/'):r.fulfill(body=html,content_type='text/html')
+    elif '/audit?' in r.request.url:r.fulfill(json={'alerts':False,'commands':False,'rows':[{'delivery':'local','summary':'MCX · Closed'}]})
     elif r.request.url.endswith('/control'):
      change=r.request.post_data_json
      state['controls'][change['name']]=change['value']
@@ -25,6 +26,13 @@ with sync_playwright() as p:
    if errors:raise Exception(errors)
    for name in ['Markets','Model','Readiness','Settings','Orchestrator']:
     t.get_by_role('button',name=name,exact=True).click()
+    if name=='Settings' and kind.startswith('standalone'):
+     t.locator('#journalQuery').fill('MCX')
+     t.get_by_role('button',name='Check & search').click()
+     t.get_by_text('local · MCX · Closed').click()
+     assert 'Alerts off' in t.locator('#deliveryStatus').inner_text()
+     with t.expect_download() as dl:t.locator('#exportEvents').click()
+     assert dl.value.suggested_filename=='PulseSuper-audit.json'
     if name=='Readiness':
      panel=t.locator('#limits')
      assert all(x in panel.inner_text() for x in ['₹5,00,000','Unlimited','15:15','15:30'])

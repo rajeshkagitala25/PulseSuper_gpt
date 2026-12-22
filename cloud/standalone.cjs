@@ -4,6 +4,7 @@ const section=(a,b)=>bridge.slice(bridge.indexOf(a),bridge.indexOf(b))
 function wrap(path){return '(()=>{const module={exports:{}};'+read(path)+';return module.exports})()'}
 const html=read('cloud/mobile.html').replace(/<section id=setup>.*?<\/section>/s,
  '<section id=setup><h2>Upstox V3 · Cloud runner</h2><p id=cloudStatus>Checking worker…</p><button id=verify>Verify broker</button><p id=verification role=status></p></section>')
+ .replace('<div data-view=Settings hidden>',()=>'<div data-view=Settings hidden>'+read('cloud/audit.html'))
  .replace('<div data-view=Markets',()=>read('cloud/mcx.html')+'<div data-view=Markets')
  .replace("'Markets','Model'","'Markets','MCX','Model'")
  .replace('>Stop entries<','>Stop equities<')
@@ -29,6 +30,7 @@ ${read('cloud/site.mjs').replace('export default','const backend=')}
 const mcxCatalog=${read('cloud/mcx.json')}
 ${read('cloud/mcx-paper.mjs')}
 ${read('cloud/mcx.mjs')}
+${read('cloud/communication.mjs')}
 ${read('cloud/always.mjs').replace('// LEARN',section('async function history','async function session')).replace('// SESSION',init)}
 `
 fs.mkdirSync('standalone',{recursive:true})

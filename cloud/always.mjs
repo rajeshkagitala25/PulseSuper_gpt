@@ -61,6 +61,7 @@ export class PaperDesk{
   this.ctx=ctx;this.env=env;this.db=dbAdapter(ctx.storage.sql)
   for(const stmt of schema)ctx.storage.sql.exec(stmt)
   this.capped=ctx.storage.sql.exec("SELECT value FROM controls WHERE name='limits'").toArray()[0]?.value==='capped'
+  guarded(this,()=>auditInit(this))
   initMcx(this)
   this.applyLimits(this.capped)
   this.status='Waiting for scheduled session'
@@ -76,6 +77,16 @@ export class PaperDesk{
  }
  async fetch(req){
   const path=new URL(req.url).pathname
+  if(path==='/slack/commands')return slackCommand(this,req)
+  if(path==='/slack/test'){
+   if(req.method!=='POST'||req.headers.get('origin')!==new URL(req.url).origin||req.headers.get('content-type')!=='application/json')return reply({},403)
+   if(!slackHook(this.env))return reply({message:'Set SLACK_WEBHOOK_URL in Cloudflare first.'},409)
+   const id='test/'+Math.floor(Date.now()/60000)
+   audit(this,'System','Test',{reason:'Private paper alerts enabled'},'',1,id)
+   const row=this.ctx.storage.sql.exec('SELECT delivery FROM audit WHERE id=?',id).toArray()[0]
+   return reply({message:'Test '+(row?.delivery||'unavailable')+' · One per minute. Search Test to check delivery.'})
+  }
+  if(path==='/audit'&&req.method==='GET')return auditPage(this,new URL(req.url))
   if(path==='/wake'){await this.wake();return reply({ok:true})}
   if(path==='/mcx')return mcxControl(this,req)
   if(path==='/verify'){
@@ -106,9 +117,11 @@ export class PaperDesk{
   }
   const headers=new Headers(req.headers)
   headers.set('oai-authenticated-user-id','owner')
+  const control=path==='/control'?await req.clone().json().catch(()=>null):null
   const result=await backend.fetch(new Request(req,{headers}),{DB:this.db})
   if(path==='/control'&&result.ok){
    const {controls}=await this.api('/state')
+   if(control)audit(this,'System','Control',{reason:control.name+' '+control.value,agent:'Owner'})
    this.applyLimits(controls.limits==='capped')
    if(this.engine&&controls.stop===day(Date.now()))this.engine.book.userStop=this.engine.book.halt=true
   }
@@ -125,6 +138,7 @@ export class PaperDesk{
   const engine=makeEngine(),{book,bars}=engine,meter=new FeedHealth()
   const {model,progress}=await learn(date)
   // SESSION
+  this.lastEvent=saved?.book?.sequence||0
   this.engine=engine;this.meter=meter;this.date=date;this.save=sync
   this.receive=event=>{
    const ticks=wire.decode(new Uint8Array(event.data))
@@ -132,6 +146,10 @@ export class PaperDesk{
    for(const tick of ticks){
     engine.blocked=Date.now()-ok>25000
     const e=engine(tick)
+    if(e&&(e.signal||e.transitions.length||book.sequence!==this.lastEvent))guarded(this,()=>{
+     const missed=book.sequence-this.lastEvent>e.transitions.length
+     equityEvents(this,missed?{...e,transitions:book.events.filter(x=>x.seq>this.lastEvent).reverse()}:e)
+    })
     if(e)observe(state,e,model)
    }
   }
@@ -140,6 +158,7 @@ export class PaperDesk{
  async wake(){
   if(this.busy)return this.busy
   this.busy=Promise.allSettled([this.run(),maintainMcx(this)]).then(async results=>{
+   heartbeat(this)
    if(this.mcx?.active)await scheduleMcx(this,15000)
    for(const result of results)if(result.status==="rejected")throw result.reason
   }).finally(()=>this.busy=null)
@@ -155,6 +174,7 @@ export class PaperDesk{
   if(!sessionWindow(now)){
    this.disconnect()
    if(this.engine&&this.date===date){await this.save();await this.finish()}
+   if(this.engine)heartbeat(this)
    this.engine=null;this.status='Outside session';return
   }
   await this.ctx.storage.setAlarm(now+10000)
@@ -173,7 +193,7 @@ export class PaperDesk{
      try{this.receive(e)}catch{this.disconnect();this.status='V3 decode error'}
     })
     for(const event of ['close','error'])ws.addEventListener(event,()=>{
-     if(this.ws===ws){this.ws=null;this.status='Disconnected · retry scheduled'}
+     if(this.ws===ws){this.ws=null;this.status='Disconnected · retry scheduled';heartbeat(this)}
     })
     subscribe(ws)
    }
@@ -188,6 +208,10 @@ function stub(env){return env.DESK.get(env.DESK.idFromName('owner'))}
 export default {
  async fetch(req,env){
   if(new URL(req.url).protocol!=='https:')return reply({},403)
+  if(new URL(req.url).pathname==='/slack/commands'){
+   if(!slackReady(env)||req.method!=='POST'||!req.headers.has('x-slack-signature'))return reply({},403)
+   return stub(env).fetch(req)
+  }
   const password=env.DASHBOARD_PASSWORD
   const invalid=error=>reply({error,fix:'Open Production > Settings > Variables and Secrets. Set DASHBOARD_PASSWORD as a runtime Secret with at least 24 printable ASCII characters without spaces, then deploy.'},503)
   if(typeof password!=='string'||!password)return invalid('DASHBOARD_PASSWORD is missing or empty in the running Worker.')
@@ -195,7 +219,7 @@ export default {
   if(password.length<24)return invalid('DASHBOARD_PASSWORD is too short.')
   const digest=s=>crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))
   const actual=await digest(req.headers.get('authorization')||''),expected=await digest('Basic '+btoa('owner:'+password))
-  if(!crypto.subtle.timingSafeEqual(actual,expected))return new Response('Authentication required',{status:401,headers:{'x-pulsesuper-build':'exits-1','www-authenticate':'Basic realm="PulseSuper"','cache-control':'no-store'}})
+  if(!crypto.subtle.timingSafeEqual(actual,expected))return new Response('Authentication required',{status:401,headers:{'x-pulsesuper-build':'slack-1','www-authenticate':'Basic realm="PulseSuper"','cache-control':'no-store'}})
   if(new URL(req.url).pathname==='/wake')return reply({},404)
   const headers=new Headers(req.headers);headers.delete('authorization')
   return stub(env).fetch(new Request(req,{headers}))

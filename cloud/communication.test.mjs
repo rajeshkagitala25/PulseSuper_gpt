@@ -1,0 +1,97 @@
+// Isolated SQLite, Slack transport and market fixtures. Never contacts a workspace.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {DatabaseSync} from 'node:sqlite'
+import {createHmac} from 'node:crypto'
+import {readFileSync} from 'node:fs'
+import {Book} from '../dist/engine.js'
+const code=readFileSync('standalone/worker.mjs','utf8')+'\nexport {heartbeat,equityEvents,observeCommodity,newPaper,queryDesk}'
+const {PaperDesk,default:worker,heartbeat,equityEvents,observeCommodity,newPaper,queryDesk}=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'))
+const base='https://desk.test',secret='test key'
+function fixture(t,hook=false){
+ let now=Date.UTC(2026,11,22,5),alarm
+ t.mock.method(Date,'now',()=>now)
+ const db=new DatabaseSync(':memory:')
+ const ctx={storage:{getAlarm:async()=>alarm,setAlarm:async a=>alarm=a,sql:{exec(s,...args){
+  const rows=db.prepare(s).all(...args);return {toArray:()=>rows,one:()=>rows[0]}
+ }}}}
+ const env={SLACK_TEAM_ID:'T1',SLACK_USER_IDS:'U1,U2',SLACK_SIGNING_SECRET:secret}
+ if(hook)env.SLACK_WEBHOOK_URL='https://hooks.slack.com/services/A/B/mock'
+ const d=new PaperDesk(ctx,env)
+ env.DESK={idFromName:()=>1,get:()=>d}
+ const command=(text,fields={},delta=0,key=secret)=>{
+  const ts=Math.floor(now/1000)+delta
+  const body=new URLSearchParams({command:'/pulse',team_id:'T1',user_id:'U1',text,response_url:'ignore-this',...fields}).toString()
+  const sig=createHmac('sha256',key).update('v0:'+ts+':'+body).digest('hex')
+  return worker.fetch(new Request(base+'/slack/commands',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded','x-slack-signature':'v0='+sig,'x-slack-request-timestamp':String(ts)},body}),env)
+ }
+ const send=()=>d.fetch(new Request(base+'/slack/test',{method:'POST',headers:{origin:base,'content-type':'application/json'},body:'{}'}))
+ return {ctx,env,d,command,send,advance:n=>now+=n,events:()=>db.prepare('SELECT * FROM audit ORDER BY rowid').all()}
+}
+test('Require valid Slack signature, time, team, caller and slash command. Reject replays across restart.',async t=>{
+ const {command,ctx,env,events}=fixture(t)
+ for(const args of [['status',{team_id:'T2'}],['status',{user_id:'U3'}],['status',{command:'/other'}],['health',{},301],['health',{},-301],['pnl',{},0,'wrong']])
+  assert.equal((await command(...args)).status,403)
+ assert.equal((await command('status')).status,200)
+ const restored=new PaperDesk(ctx,env);env.DESK.get=()=>restored
+ assert.equal((await command('status')).status,403)
+ assert.equal(events().length,1)
+ assert.doesNotMatch(JSON.stringify(events()),/ignore-this|test key/)
+ delete env.SLACK_TEAM_ID
+ assert.equal((await command('health')).status,403)
+})
+test('Commands are ephemeral and cannot activate MCX, mutate controls or execute orders',async t=>{
+ const {d,command,events}=fixture(t)
+ for(const text of ['positions','accuracy','pnl','report weekly','trend nifty','trend naturalgas','health','rejected','explain PS-001','stop','start mcx','buy gold','pause secret-data']){
+  const r=await (await command(text)).json()
+  assert.equal(r.response_type,'ephemeral')
+  if(/^(stop|start|buy|pause)/.test(text))assert.match(r.text,/Read only/)
+ }
+ assert.equal(d.mcx,undefined);assert.deepEqual((await d.api('/state')).controls,{})
+ assert.doesNotMatch(JSON.stringify(events()),/secret-data/)
+})
+test('429 respects retry-after and restart. Test messages deduplicate. Permanent error stops retries.',async t=>{
+ const {d,send,events,advance,ctx,env}=fixture(t,true)
+ let calls=0
+ t.mock.method(globalThis,'fetch',async(url,opts)=>{
+  assert.equal(url,env.SLACK_WEBHOOK_URL);assert.doesNotMatch(opts.body,/hooks.slack|test key/)
+  calls++
+  return calls===1?new Response('',{status:429,headers:{'Retry-After':'10'}}):calls===2?new Response('ok'):new Response('',{status:403})
+ })
+ await send();await d.sending;await send();await d.sending
+ assert.equal(events().length,1);assert.equal(events()[0].delivery,'queued')
+ const other=new PaperDesk(ctx,env)
+ advance(9000);heartbeat(other);await other.sending;assert.equal(calls,1)
+ advance(1100);heartbeat(other);await other.sending;assert.equal(events()[0].delivery,'sent')
+ advance(60000);await send();await d.sending;assert.equal(events().at(-1).delivery,'failed')
+})
+test('Local audit links both ledgers, partial exits and costs. Daily reports stay unique.',async t=>{
+ const {d,events,advance,ctx,env}=fixture(t),now=Date.now(),b=new Book()
+ d.engine={book:b};d.date='2026-12-22'
+ const record=()=>equityEvents(d,{book:b,transitions:[b.events[0]]})
+ b.propose(3,now,{entry:100,target:105,stop:97,eligible:true,askSize:2});record()
+ b.tick(3,100.05,now+1,b.queue.shift());record()
+ b.tick(3,106,now+2,null,true,106,1);record()
+ b.tick(3,105,now+3);record()
+ assert.deepEqual(events().map(e=>e.action),['Armed','Opened','Partial exit','Closed'])
+ assert.match(queryDesk(d,'explain '+b.log[0].id),/slippage 0.05/)
+ const r={asset:'GOLD',key:'MCX_FO|5',name:'Gold',mult:1,expiry:now+5*86400000,tick:1,price:100}
+ const book=newPaper(now)
+ d.mcx={book,active:true,rows:[r]}
+ book.armed.push({...r,created:now,until:now+5000,trigger:100,stop:95,target:111})
+ for(const [k,bid] of [100,106,112].entries())observeCommodity(d,r,{bid,ask:bid,bidQty:1,askQty:1,volume:1},now+k+1)
+ assert.deepEqual(events().slice(-3).map(e=>e.action),['Opened','Trailing','Closed'])
+ assert.ok(JSON.parse(events().at(-1).detail).costs>0)
+ assert.match(queryDesk(d,'report weekly'),/MCX · 1 entries · 1 closed · 1 wins/)
+ advance(48500000);heartbeat(d);heartbeat(new PaperDesk(ctx,env))
+ assert.equal(events().filter(e=>e.action==='Daily report').length,2)
+ assert.ok(events().every(e=>e.delivery==='local'))
+})
+test('Webhook network failure stays isolated and retries stop after five attempts',async t=>{
+ const {d,send,events,advance}=fixture(t,true)
+ t.mock.method(globalThis,'fetch',async()=>{throw Error('private diagnostics')})
+ await send();await d.sending
+ for(let i=0;i<6;i++){advance(60000);heartbeat(d);await d.sending}
+ assert.equal(events()[0].tries,5);assert.equal(events()[0].delivery,'failed')
+ assert.doesNotMatch(JSON.stringify(events()),/private diagnostics/)
+})

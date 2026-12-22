@@ -1,0 +1,50 @@
+<section style="overflow-wrap:anywhere">
+<h2>Slack &amp; audit</h2>
+<p id=deliveryStatus role=status>Check connection settings and recent events.</p>
+<p><button id=testSlack>Send Slack test</button></p>
+<form id=journalSearch><input id=journalQuery aria-label="Search audit" placeholder="Trade ID, market or reason" maxlength=80 style="max-width:100%"> <button>Check &amp; search</button></form>
+<p><button id=olderEvents disabled>Older events</button> <button id=exportEvents disabled>Export page · JSON</button></p>
+<div id=eventsList></div>
+</section>
+<script>
+{
+ let rows=[]
+ const el=id=>document.getElementById(id)
+ el('testSlack').onclick=async()=>{
+  try{
+   const r=await fetch('/slack/test',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})
+   el('deliveryStatus').textContent=(await r.json()).message||'Test unavailable'
+  }catch{el('deliveryStatus').textContent='Check dashboard sign-in'}
+ }
+ async function showEvents(before=''){
+  const status=el('deliveryStatus'),box=el('eventsList')
+  status.textContent='Reading audit…'
+  el('olderEvents').disabled=el('exportEvents').disabled=true
+  box.replaceChildren()
+  try{
+   const res=await fetch('/audit?'+new URLSearchParams({before,q:el('journalQuery').value}))
+   if(!res.ok)throw Error()
+   const result=await res.json()
+   rows=result.rows
+   status.textContent=(result.fault?'Audit degraded · ':'')+'Alerts '+(result.alerts?'configured':'off')+' · Commands '+(result.commands?'configured':'off')+' · '+rows.length+' events'
+   for(const r of rows){
+    const entry=document.createElement('details'),title=document.createElement('summary'),detail=document.createElement('pre')
+    title.textContent=r.delivery+' · '+r.summary
+    detail.textContent=JSON.stringify(r,null,2)
+    detail.style.whiteSpace='pre-wrap'
+    entry.style.paddingBlock='8px'
+    entry.append(title,detail);box.append(entry)
+   }
+   el('olderEvents').disabled=rows.length<100
+   el('exportEvents').disabled=!rows.length
+  }catch{status.textContent='Audit unavailable. Check sign-in and retry.'}
+ }
+ el('journalSearch').onsubmit=e=>{e.preventDefault();showEvents()}
+ el('olderEvents').onclick=()=>showEvents(rows.at(-1).cursor)
+ el('exportEvents').onclick=()=>{
+  const a=document.createElement('a')
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(rows,null,2)],{type:'application/json'}))
+  a.download='PulseSuper-audit.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)
+ }
+}
+</script>

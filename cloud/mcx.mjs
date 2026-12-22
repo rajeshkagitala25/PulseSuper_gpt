@@ -34,6 +34,7 @@ function initMcx(desk){
  const saved=sql.exec("SELECT payload FROM commodities WHERE id='current'").toArray()[0]
  if(!saved)return
  const m=desk.mcx=JSON.parse(saved.payload)
+ cancelPending(desk,m.book.armed,'Restart')
  m.book.armed=[];m.status=m.active?'Recovering':'Disabled'
 }
 function saveMcx(desk,id='current'){
@@ -52,13 +53,16 @@ async function scheduleMcx(desk,ms){
 function mcxState(desk){
  const m=desk.mcx,now=Date.now()
  if(!m)return null
+ cancelPending(desk,m.book.armed.filter(o=>o.until<now),'Expired')
  expireMcx(m.book,now)
  const rows=m.rows.map(({bars,vol,...r})=>({...r,warm:bars?.length||0}))
  return {rows,status:m.status,active:m.active,connected:!!m.ws,book:m.book,now,lastFrame:m.lastFrame,retry:m.retry,attempts:m.attempts}
 }
 function retryMcx(desk,m,reason){
  if(desk.mcx!==m||!m.active)return
+ cancelPending(desk,m.book.armed,'Feed disconnected')
  dropMcx(m,reason)
+ heartbeat(desk)
  m.attempts=(m.attempts||0)+1
  const ms=Math.min(120000,3000*2**Math.min(6,m.attempts-1))
  m.retry=Date.now()+ms
@@ -78,6 +82,7 @@ async function maintainMcx(desk){
  }
  const next=contractsFor(mcxCatalog,now)
  if(next.map(r=>r.key).join()!==m.rows.map(r=>r.key).join()){
+  cancelPending(desk,m.book.armed,'Rolling contracts')
   dropMcx(m,'Rolling contracts')
   m.rows=next.map(r=>m.rows.find(old=>old.key===r.key)||r)
  }
@@ -100,7 +105,7 @@ async function maintainMcx(desk){
    try{
     m.book.capped=desk.capped
     mcxUpdate(m.rows,new Uint8Array(event.data),t,(r,q,frame)=>{
-     if(mcxPaper(m.book,r,q,frame))saveMcx(desk)
+     observeCommodity(desk,r,q,frame)
     })
    }catch{return failed('MCX processing error')}
   })
@@ -119,7 +124,7 @@ function mcxHours(now){
 async function setMcx(desk,active){
  const now=Date.now(),old=desk.mcx
  if(old?.active===active){if(active)await scheduleMcx(desk,1000);return}
- if(old){old.active=false;dropMcx(old,'Disabled')}
+ if(old){cancelPending(desk,old.book.armed,'Disabled');old.active=false;dropMcx(old,'Disabled')}
  const m=desk.mcx={active,rows:old?.rows||contractsFor(mcxCatalog,now),book:old?.book||newPaper(now),attempts:0,status:active?'Starting':'Disabled'}
  if(!active)for(const o of m.book.open)o.exitReason='Disabled · close on resume'
  saveMcx(desk)
@@ -130,5 +135,7 @@ async function mcxControl(desk,req){
  const action=(await req.json().catch(()=>null))?.action
  if(!['start','stop'].includes(action))return reply({},400)
  await setMcx(desk,action==='start')
+ audit(desk,'MCX','Control',{agent:'Owner',reason:action})
+ heartbeat(desk)
  return reply(mcxState(desk))
 }

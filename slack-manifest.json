@@ -1,0 +1,21 @@
+{
+  "display_information": {
+    "name": "PulseSuper Paper",
+    "description": "Private paper trade alerts and read-only desk reports",
+    "background_color": "#192B4B"
+  },
+  "features": {
+    "bot_user": {"display_name": "PulseSuper", "always_online": false},
+    "slash_commands": [
+      {
+        "command": "/pulse",
+        "url": "https://pulsesuper-gpt.rajeshkagitala.workers.dev/slack/commands",
+        "description": "Read your PulseSuper paper desk",
+        "usage_hint": "status | positions | pnl | health | accuracy | rejected | trend nifty | explain ID | report weekly",
+        "should_escape": false
+      }
+    ]
+  },
+  "oauth_config": {"scopes": {"bot": ["commands", "incoming-webhook"]}},
+  "settings": {"org_deploy_enabled": false, "socket_mode_enabled": false}
+}
