@@ -48,3 +48,13 @@ test('weekday wake, socket subscription, unattended heartbeat, restart, stop and
  now=Date.UTC(2026,11,22,10,6);await desk.alarm();assert.equal(desk.ws,null)
  now=Date.UTC(2026,11,26,4);await desk.wake();assert.equal(sockets,3)
 })
+test('configuration errors identify the fix and never echo secret values',async()=>{
+ for(const [value,reason] of [[undefined,/missing/],['',/missing/],['shortSecret',/too short/],['a'.repeat(24)+' ',/whitespace/],['a'.repeat(24)+'₹',/unsupported/]]){
+  const r=await entry.fetch(new Request('https://desk.test/'),{DASHBOARD_PASSWORD:value})
+  assert.equal(r.status,503)
+  const body=await r.json()
+  assert.match(body.error,reason)
+  assert.match(body.fix,/24 printable/)
+  if(value)assert.ok(!JSON.stringify(body).includes(value))
+ }
+})

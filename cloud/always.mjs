@@ -135,7 +135,10 @@ export default {
  async fetch(req,env){
   if(new URL(req.url).protocol!=='https:')return reply({},403)
   const password=env.DASHBOARD_PASSWORD
-  if(!password||password.length<24||!/^[!-~]+$/.test(password))return reply({error:'Configure a strong dashboard password'},503)
+  const invalid=error=>reply({error,fix:'Open Production > Settings > Variables and Secrets. Set DASHBOARD_PASSWORD as a runtime Secret with at least 24 printable ASCII characters without spaces, then deploy.'},503)
+  if(typeof password!=='string'||!password)return invalid('DASHBOARD_PASSWORD is missing or empty in the running Worker.')
+  if(!/^[!-~]+$/.test(password))return invalid('DASHBOARD_PASSWORD contains whitespace or unsupported characters.')
+  if(password.length<24)return invalid('DASHBOARD_PASSWORD is too short.')
   const digest=s=>crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))
   const actual=await digest(req.headers.get('authorization')||''),expected=await digest('Basic '+btoa('owner:'+password))
   if(!crypto.subtle.timingSafeEqual(actual,expected))return new Response('Authentication required',{status:401,headers:{'www-authenticate':'Basic realm="PulseSuper"','cache-control':'no-store'}})
