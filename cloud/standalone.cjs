@@ -5,10 +5,13 @@ function wrap(path){return '(()=>{const module={exports:{}};'+read(path)+';retur
 const html=read('cloud/mobile.html').replace(/<section id=setup>.*?<\/section>/s,
  '<section id=setup><h2>Upstox V3 · Cloud runner</h2><p id=cloudStatus>Checking worker…</p><button id=verify>Verify broker</button><p id=verification role=status></p></section>')
  .replace('<p id=latency>', '<p id=screenFeed>Connecting quote stream…</p><p id=latency>')
- .replace('<section id=tracker>',()=>read('cloud/lab.html')+'<section id=tracker>')
+ .replace('<section class=hero>',()=>read('cloud/lab.html')+'<section class=hero>')
  .replace('function draw(){',()=>read('cloud/lab-ui.js')+'\nfunction draw(){queuePaint();drawLab(data?.lab);')
  .replace('<div data-view=Settings hidden>',()=>'<div data-view=Settings hidden>'+read('cloud/audit.html'))
- .replace('<div data-view=Markets',()=>read('cloud/mcx.html')+'<div data-view=Markets')
+ .replace('<div data-view=Markets',()=>read('cloud/mcx.html').replace('<!-- TRADES -->',()=>{
+   const table=read('cloud/mobile.html').match(/<div id=positions .*?<\/table><\/div>/s)[0]
+   return table.replace('id=positions','id=mcxPositions').replace('id=tradeRows','id=mcxTradeRows').replace('Execution tracker','MCX trades')
+  })+'<div data-view=Markets')
  .replace("'Markets','Model'","'Markets','MCX','Model'")
  .replace('>Stop entries<','>Stop equities<')
  .replace("'Sensex','Equities']","'Sensex','Equities','MCX']")

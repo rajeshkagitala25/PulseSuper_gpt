@@ -15,25 +15,20 @@ function drawMcx(){
  put('mcxBook','')
  const b=m?.book
  if(b){
-  line('mcxBook','Realised today','₹'+fmt(b.net))
-  line('mcxBook',b.lock||'Paper trades',b.open.length+' open · '+b.armed.length+' armed · '+b.log.length+' closed')
-  for(const o of [...b.open,...b.armed,...b.log]){
-   const card=child($('mcxBook'),'div','','order')
-   child(card,'strong',o.name+' · '+(o.closed?'Closed':o.entry?'Open':'Armed'))
-   child(card,'div','Entry '+fmt(o.entry??o.trigger)+' · SL '+fmt(o.stop)+' · Target '+fmt(o.target))
-   if(o.plan)child(card,'small','KNN · '+o.plan.samples+' matches · support '+fmt(o.plan.support)+' · volatility '+fmt(o.plan.vol))
-   child(card,'small',o.strategy+' · '+(o.exitReason||'')+(o.closed?' · Exit '+fmt(o.exit)+' · ₹'+fmt(o.net):o.entry?' Bid '+fmt(o.bid):'Waiting for next ask'))
-  }
+  line('mcxBook','Book A realised today','₹'+fmt(b.net))
+  line('mcxBook',b.lock||'Book A trades',b.open.length+' open · '+b.armed.length+' armed · '+b.log.length+' closed')
  }
  put('mcxRows','')
  for(const r of rows){
-  const card=child($('mcxRows'),'div','','order')
-  const heading=child(card,'div','','row')
-  child(heading,'strong',r.name)
-  child(heading,'b',fmt(r.price),fresh(r)?'pos':'')
+  const row=child($('mcxRows'),'tr','')
+  const name=child(row,'td','')
+  child(name,'strong',r.name)
+  child(child(row,'td',''),'b',fmt(r.price),fresh(r)?'pos':'')
+  const feed=child(row,'td','')
   const status=!r.time?'Waiting for trades':!running?'Last seen':fresh(r)?'Live':r.initial?'Snapshot':'Stale'
-  child(card,'small',status+(r.time?' · '+clock(r.time)+' IST':'')+' · '+r.count+' live updates')
-  if(running)child(card,'div',r.reason||'Warm-up '+(r.warm||0)+'/30')
+  child(feed,'small',status+(r.time?' · '+clock(r.time)+' IST':''))
+  child(feed,'div',r.count+' updates')
+  if(running)child(name,'div',r.reason||'Warm-up '+(r.warm||0)+'/30')
  }
 }
 $('mcxToggle').onclick=async()=>{

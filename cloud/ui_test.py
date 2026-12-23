@@ -104,6 +104,17 @@ with sync_playwright() as p:
     t.locator('#positions .order').nth(4).wait_for()
     assert t.locator('#positions .order .neg').inner_text()=='-160.00'
     assert t.locator('#positions .order').first.locator('td').last.inner_text()=='—'
+    assert t.locator('[data-view=Orchestrator] > section').first.get_attribute('id')=='tracker'
+    assert t.locator('#uiBuild').inner_text()=='Table · v11'
+    assert t.locator('#mcxBook .order,#labBooks .order').count()==0
+    t.get_by_role('button',name='MCX',exact=True).click()
+    assert t.locator('#mcxPositions tr.order').count()==3
+    t.locator('#mcxPositions .tradeButton').nth(1).click()
+    t.evaluate('refresh()')
+    assert 'Decision & fills' in t.locator('#mcxPositions').inner_text()
+    assert t.locator('#mcxPositions .order .neg').inner_text()=='-160.00'
+    assert t.evaluate('document.documentElement.scrollWidth')<=w
+    t.get_by_role('button',name='Orchestrator',exact=True).click()
     assert t.locator('#channels button').count()==5
     assert t.locator('.links').first.locator('.flow').count()==5
     assert '₹-91.06' in t.locator('#ticker').inner_text(),t.locator('#ticker').inner_text()
@@ -120,6 +131,7 @@ with sync_playwright() as p:
     labbook=dict(id='B',open=[],queue=[],recent=[trade],trades=[dict(trade,t=ts-j-2000) for j in range(6)],count=6,net=-42,marked=-42,fees=6,free=499958,wins=0,closed=6,drawdown=42,events=[])
     state['lab']=dict(segments=[dict(segment='Equity',date=state['today'],last=ts,history=[],books=[labbook],samples=6)])
     t.reload();t.locator('#bookFilter').select_option('B')
+    assert t.locator('#labBooks table tbody tr').count()==1
     assert t.locator('#positions .order').count()==6
     assert t.locator('#positions .order .neg').first.inner_text()=='-7.00'
     t.locator('#positions .tradeButton').first.click()
