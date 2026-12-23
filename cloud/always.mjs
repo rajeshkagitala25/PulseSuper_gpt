@@ -92,6 +92,7 @@ export class PaperDesk{
  }
  async fetch(req){
   const path=new URL(req.url).pathname
+  if(path==='/quotes')return dashboardSocket(this,req)
   if(path==='/slack/commands')return slackCommand(this,req)
   if(path==='/slack/test'){
    if(req.method!=='POST'||req.headers.get('origin')!==new URL(req.url).origin||req.headers.get('content-type')!=='application/json')return reply({},403)
@@ -167,6 +168,7 @@ export class PaperDesk{
     })
     if(e)observe(state,e,model)
    }
+   publishQuotes(this,ticks)
   }
   this.finish=()=>learn(day(Date.now()+86400000))
  }
@@ -234,7 +236,7 @@ export default {
   if(password.length<24)return invalid('DASHBOARD_PASSWORD is too short.')
   const digest=s=>crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))
   const actual=await digest(req.headers.get('authorization')||''),expected=await digest('Basic '+btoa('owner:'+password))
-  if(!crypto.subtle.timingSafeEqual(actual,expected))return new Response('Authentication required',{status:401,headers:{'x-pulsesuper-build':'desk-6','www-authenticate':'Basic realm="PulseSuper"','cache-control':'no-store'}})
+  if(!crypto.subtle.timingSafeEqual(actual,expected))return new Response('Authentication required',{status:401,headers:{'x-pulsesuper-build':'desk-7','www-authenticate':'Basic realm="PulseSuper"','cache-control':'no-store'}})
   if(new URL(req.url).pathname==='/wake')return reply({},404)
   const headers=new Headers(req.headers);headers.delete('authorization')
   headers.set('x-pulse-bindings',slackPresence(env))

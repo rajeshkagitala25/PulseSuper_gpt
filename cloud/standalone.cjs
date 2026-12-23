@@ -4,12 +4,14 @@ const section=(a,b)=>bridge.slice(bridge.indexOf(a),bridge.indexOf(b))
 function wrap(path){return '(()=>{const module={exports:{}};'+read(path)+';return module.exports})()'}
 const html=read('cloud/mobile.html').replace(/<section id=setup>.*?<\/section>/s,
  '<section id=setup><h2>Upstox V3 · Cloud runner</h2><p id=cloudStatus>Checking worker…</p><button id=verify>Verify broker</button><p id=verification role=status></p></section>')
+ .replace('<p id=latency>', '<p id=screenFeed>Connecting quote stream…</p><p id=latency>')
+ .replace('function draw(){','function draw(){queuePaint();')
  .replace('<div data-view=Settings hidden>',()=>'<div data-view=Settings hidden>'+read('cloud/audit.html'))
  .replace('<div data-view=Markets',()=>read('cloud/mcx.html')+'<div data-view=Markets')
  .replace("'Markets','Model'","'Markets','MCX','Model'")
  .replace('>Stop entries<','>Stop equities<')
  .replace("'Sensex','Equities']","'Sensex','Equities','MCX']")
- .replace('let data,localQuote=null',()=> "let data,localQuote=null\n"+read('cloud/mcx-ui.js')+"\n")
+ .replace('let data,localQuote=null',()=> "let data,localQuote=null\n"+read('cloud/mcx-ui.js').replace('function drawMcx(){','function drawMcx(){queuePaint();')+"\n"+read('cloud/dashboard-feed.js')+"\n")
  .replace("draw()}catch","updateMcx(data.mcx);data.mcx=mcxData;draw();put('cloudStatus',data.runner+' · Weekdays 09:00–15:35 IST. This tab can close.')}catch")
  .replace('refresh();setInterval',`$('verify').onclick=async()=>{
  $('verify').disabled=true;put('verification','Checking V3 authorisation and socket…')
@@ -26,11 +28,12 @@ const schema=${JSON.stringify(read('drizzle/0000_sessions.sql').replaceAll('CREA
 const wire=${wrap('cloud/quotes.cjs')},baseEngine=${wrap('dist/engine.js')},ml=${wrap('cloud/model.cjs')}, {FeedHealth}=${wrap('cloud/latency.cjs')}
 const {names}=baseEngine,{train,review,observe,day}=ml
 function makeEngine(){const require=s=>s.includes('model')?ml:baseEngine;return ${wrap('runner.cjs')}}
-${read('cloud/site.mjs').replace('export default','const backend=')}
+${read('cloud/site.mjs').replace("connect-src 'self'","connect-src 'self' wss://pulsesuper-gpt.rajeshkagitala.workers.dev").replace('export default','const backend=')}
 const mcxCatalog=${read('cloud/mcx.json')}
 ${read('cloud/mcx-paper.mjs')}
 ${read('cloud/mcx.mjs')}
 ${read('cloud/communication.mjs')}
+${read('cloud/dashboard-feed.mjs')}
 ${read('cloud/always.mjs').replace('// LEARN',section('async function history','async function session')).replace('// SESSION',init)}
 `
 fs.mkdirSync('standalone',{recursive:true})

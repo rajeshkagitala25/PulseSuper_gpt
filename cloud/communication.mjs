@@ -21,7 +21,7 @@ function slackDiagnostics(d,req){
  const worker=req.headers.get('x-pulse-bindings'),desk=slackPresence(d.env)
  const missing=bits=>slackKeys.filter((k,i)=>bits[i]!=='1').join(', ')||'none'
  const edge=/^[01]{4}$/.test(worker||'')?missing(worker):'unknown'
- return 'desk-6 · Missing in Worker — '+edge+' · Missing in runner — '+missing(desk)
+ return 'desk-7 · Missing in Worker — '+edge+' · Missing in runner — '+missing(desk)
 }
 function auditInit(d){
  const sql=d.ctx.storage.sql

@@ -107,6 +107,7 @@ async function maintainMcx(desk){
     mcxUpdate(m.rows,new Uint8Array(event.data),t,(r,q,frame)=>{
      observeCommodity(desk,r,q,frame)
     })
+    publishQuotes(desk,m.rows,true)
    }catch{return failed('MCX processing error')}
   })
   ws.addEventListener('close',e=>failed('Socket closed '+(e.code||'')))

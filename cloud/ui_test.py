@@ -21,9 +21,27 @@ with sync_playwright() as p:
      r.fulfill(json=state['mcx'])
     else:r.fulfill(json=state)
    t.route('https://local.test/**',handle)
+   sockets=[]
+   if kind.startswith('standalone'):
+    t.route_web_socket('wss://local.test/quotes',lambda ws:sockets.append(ws))
    t.goto('https://local.test/')
    print(kind,w,errors,t.locator('#health').inner_text())
    if errors:raise Exception(errors)
+   if kind.startswith('standalone'):
+    t.wait_for_function("screenSocket?.readyState===1")
+    stamp=t.evaluate('Date.now()')
+    sockets[-1].send(json.dumps([[0,24678.5,stamp],[1,51000,stamp],[2,78200,stamp],[3,2700,stamp]]))
+    t.wait_for_function("document.querySelector('#ticker strong').textContent==='24,678.5'",timeout=2000)
+    assert '78,200' in t.locator('#ticker').inner_text()
+    sockets[-1].send(json.dumps([[0,111,stamp-1],[1,222,stamp-9000]]))
+    t.evaluate('refresh()')
+    t.wait_for_timeout(150)
+    assert '24,678.5' in t.locator('#ticker').inner_text()
+    assert '51,000' in t.locator('#ticker').inner_text()
+    sockets[-1].close()
+    t.wait_for_function("!screenSocket")
+    t.wait_for_function("screenSocket?.readyState===1",timeout=5000)
+    assert len(sockets)>=2
    for name in ['Markets','Model','Readiness','Settings','Orchestrator']:
     t.get_by_role('button',name=name,exact=True).click()
     if name=='Settings' and kind.startswith('standalone'):
