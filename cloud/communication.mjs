@@ -21,7 +21,7 @@ function slackDiagnostics(d,req){
  const worker=req.headers.get('x-pulse-bindings'),desk=slackPresence(d.env)
  const missing=bits=>slackKeys.filter((k,i)=>bits[i]!=='1').join(', ')||'none'
  const edge=/^[01]{4}$/.test(worker||'')?missing(worker):'unknown'
- return 'desk-7 · Missing in Worker — '+edge+' · Missing in runner — '+missing(desk)
+ return 'desk-8 · Missing in Worker — '+edge+' · Missing in runner — '+missing(desk)
 }
 function auditInit(d){
  const sql=d.ctx.storage.sql
@@ -215,7 +215,7 @@ function queryDesk(d,text){
  }
  if(cmd==='health'){
   const check=sql.exec("SELECT detail FROM audit WHERE id=?",'preflight/'+day(now)).toArray()[0]
-  return ['Feed health · '+istTime(now),'Morning check · '+(check?JSON.parse(check.detail).reason:'No result today'),...['Equity','MCX'].map(k=>{
+  return ['Feed health · '+istTime(now),'08:50 IST check (historical) · '+(check?JSON.parse(check.detail).reason:'No result today'),...['Equity','MCX'].map(k=>{
    const v=feedState(d,k,now),connected=k==='Equity'?d.ws:d.mcx?.ws
    const seconds=Math.max(0,Math.floor(v.ageMs/1000))
    const age=seconds>=3600?Math.floor(seconds/3600)+'h '+Math.floor(seconds%3600/60)+'m':seconds>=60?Math.floor(seconds/60)+'m '+seconds%60+'s':seconds+'s'

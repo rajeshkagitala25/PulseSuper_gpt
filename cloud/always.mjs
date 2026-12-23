@@ -25,7 +25,7 @@ async function brokerFetch(stage,url,headers){
   throw new FeedFailure(stage+(['AbortError','TimeoutError'].includes(e?.name)?' timed out.':' network request failed.'))
  }
 }
-async function openSocket(raw){
+async function openSocket(raw,verifyOnly=false){
  const token=typeof raw==='string'?raw.trim().replace(/^Bearer\s+/i,'').trim():''
  if(!token)throw new FeedFailure('Missing UPSTOX_ANALYTICS_TOKEN. Set it in Production runtime secrets.')
  if(!/^[!-~]+$/.test(token)||/["']/.test(token)||token.length>8192)
@@ -34,7 +34,7 @@ async function openSocket(raw){
  const json=await auth.json().catch(()=>null)
  if(!auth.ok||json?.status==='error'){
   const code=json?.errors?.[0]?.errorCode??json?.errors?.[0]?.error_code
-  const hint=auth.status===401?' Check the current Analytics Token.':auth.status===429?' Retry later.':''
+  const hint=auth.status===401?' Token rejected. Expiry is unconfirmed. Check Analytics → expiry date and copy the current token to Production.':auth.status===429?' Retry later.':''
   throw new FeedFailure('Upstox authorisation failed · HTTP '+auth.status+(typeof code==='string'&&/^UDAPI[0-9]{1,10}$/.test(code)?' · '+code:'')+'.'+hint)
  }
  let url
@@ -42,6 +42,7 @@ async function openSocket(raw){
  catch{throw new FeedFailure('V3 authorisation returned no usable socket address.')}
  if(url.protocol!=='wss:'||!url.hostname.endsWith('.upstox.com')||url.username||url.password||url.port)
   throw new FeedFailure('V3 socket address failed origin validation.')
+ if(verifyOnly)return
  url.protocol='https:'
  const res=await brokerFetch('V3 WebSocket upgrade',url.href,{Upgrade:'websocket'})
  if(!res.webSocket)throw new FeedFailure('Authorised. V3 WebSocket upgrade failed · HTTP '+res.status+'.')
@@ -76,8 +77,11 @@ export class PaperDesk{
   }
  }
  async verifyBroker(){
-   if(this.ws)return reply({message:this.meter.last>Date.now()-5000?'V3 connected · recent market frames received':'Socket connected. Waiting for fresh market frames.'})
    try{
+    if(this.ws){
+     await openSocket(this.env.UPSTOX_ANALYTICS_TOKEN,true)
+     return reply({message:this.ws&&this.meter.last>Date.now()-5000?'Authorisation passed · recent V3 quotes received':'Authorisation passed · waiting for fresh V3 quotes.'})
+    }
     const ws=await openSocket(this.env.UPSTOX_ANALYTICS_TOKEN)
     try{subscribe(ws)}finally{try{ws.close()}catch{}}
     return reply({message:'Authorisation and V3 socket passed. Fresh ticks still require an open market.'})
@@ -123,10 +127,11 @@ export class PaperDesk{
    }
    if(this.mcx.active&&!this.mcx.ws&&!this.mcx.connecting)await scheduleMcx(this,Math.max(500,(this.mcx.retry||0)-Date.now()))
    const state=await this.api('/state')
-   if(this.engine&&state.snapshot){
+   if(this.engine&&state.snapshot&&state.day===this.date){
+    state.snapshot.book=this.engine.book
     state.snapshot.health=this.meter.summary()
-    state.snapshot.last=this.meter.last
-    for(const [i,b] of this.engine.bars)Object.assign(state.snapshot.rows[i],{price:b.p,t:this.engine.book.last[i]})
+    state.snapshot.last=this.meter.last||state.snapshot.last
+    for(const [i,b] of this.engine.bars)Object.assign(state.snapshot.rows[i],{price:b.p,t:b.priceTime??this.engine.book.last[i]})
    }
    if(state.snapshot)delete state.snapshot.bars
    return reply({...state,runner:this.status,mcx:mcxState(this)})
@@ -159,15 +164,14 @@ export class PaperDesk{
   this.receive=event=>{
    const ticks=wire.decode(new Uint8Array(event.data))
    meter.record(ticks)
-   for(const tick of ticks){
-    engine.blocked=Date.now()-ok>25000
-    const e=engine(tick)
+   engine.blocked=Date.now()-ok>25000
+   engine.frame(ticks,e=>{
     if(e&&(e.signal||e.transitions.length||book.sequence!==this.lastEvent))guarded(this,()=>{
      const missed=book.sequence-this.lastEvent>e.transitions.length
      equityEvents(this,missed?{...e,transitions:book.events.filter(x=>x.seq>this.lastEvent).reverse()}:e)
     })
-    if(e)observe(state,e,model)
-   }
+    observe(state,e,model)
+   })
    publishQuotes(this,ticks)
   }
   this.finish=()=>learn(day(Date.now()+86400000))
@@ -199,11 +203,13 @@ export class PaperDesk{
    if(!this.engine||this.date!==date){
     this.disconnect();this.engine=null;await this.init(date)
    }else await this.save()
-   if(this.ws&&Date.now()-this.lastFrame>60000)this.disconnect()
+   const local=new Date(now+19800000),minute=local.getUTCHours()*60+local.getUTCMinutes()
+   const stalled=minute>=556&&minute<930&&now-Math.max(this.connectedAt||0,this.meter.last||0)>60000
+   if(this.ws&&(now-this.lastFrame>60000||stalled))this.disconnect()
    if(!this.ws){
     this.status='Connecting to Upstox'
     const ws=await openSocket(this.env.UPSTOX_ANALYTICS_TOKEN)
-    this.ws=ws;this.lastFrame=Date.now()
+    this.ws=ws;this.connectedAt=this.lastFrame=Date.now()
     ws.addEventListener('message',e=>{
      if(this.ws!==ws||!sessionWindow(Date.now()))return
      this.lastFrame=Date.now()
@@ -236,7 +242,7 @@ export default {
   if(password.length<24)return invalid('DASHBOARD_PASSWORD is too short.')
   const digest=s=>crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))
   const actual=await digest(req.headers.get('authorization')||''),expected=await digest('Basic '+btoa('owner:'+password))
-  if(!crypto.subtle.timingSafeEqual(actual,expected))return new Response('Authentication required',{status:401,headers:{'x-pulsesuper-build':'desk-7','www-authenticate':'Basic realm="PulseSuper"','cache-control':'no-store'}})
+  if(!crypto.subtle.timingSafeEqual(actual,expected))return new Response('Authentication required',{status:401,headers:{'x-pulsesuper-build':'desk-8','www-authenticate':'Basic realm="PulseSuper"','cache-control':'no-store'}})
   if(new URL(req.url).pathname==='/wake')return reply({},404)
   const headers=new Headers(req.headers);headers.delete('authorization')
   headers.set('x-pulse-bindings',slackPresence(env))

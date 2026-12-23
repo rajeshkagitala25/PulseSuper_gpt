@@ -72,3 +72,27 @@ test('correlated exposures are capped and trailing stops only tighten',()=>{
  b.tick(4,100.45,5);assert.ok(b.log[0].net>0)
  b.propose(4,6,s);assert.equal(b.events[0].reason,'Cooldown')
 })
+
+test('concurrent orders take independent partial and final exits in the same frame',()=>{
+ delete require.cache[require.resolve('../runner.cjs')]
+ const engine=require('../runner.cjs'),b=engine.book,t=Date.UTC(2026,11,23,5)
+ for(const i of [3,4])b.tick(i,100,t-100,{id:'A'+i,eligible:true,entry:100,stop:98,target:103,askSize:4})
+ const events=[]
+ engine.frame([[3,104,t,104,undefined,undefined,0,1],[4,97,t,97,98,100,1,4]],e=>events.push(e.transitions[0].action),t)
+ assert.deepEqual(events,['Partial exit','Closed'])
+ assert.equal(b.open[0].qty,3)
+ assert.equal(b.log[0].i,4)
+ assert.equal(b.open[0].markTime,t)
+ engine.frame([[3,101,t,101,102,100,1,4],[3,101,t+1,101,102,100,1,0]],()=>{},t+1)
+ assert.equal(b.open[0].qty,3)
+ engine.frame([[3,101,t+2,101,undefined,undefined,0,3]],()=>{},t+2)
+ assert.equal(b.open.length,0)
+ assert.ok(Math.abs(b.log[0].net+b.log[1].net-b.pnl)<1e-8)
+})
+test('frame checks held positions first, preserves shared limits, rejects missing asks for entry',()=>{
+ delete require.cache[require.resolve('../runner.cjs')]
+ const engine=require('../runner.cjs'),t=Date.UTC(2026,11,23,5),seen=[]
+ engine.book.tick(3,100,t-1,{eligible:true,entry:100,stop:98,target:103,askSize:4})
+ engine.frame([[0,200,t],[4,100,t,99,undefined,100,0,4],[3,102,t,102,103,100,1,4]],e=>seen.push(e.i),t)
+ assert.deepEqual(seen,[3,0]);assert.equal(engine.book.open.length,1)
+})

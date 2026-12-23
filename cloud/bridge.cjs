@@ -58,7 +58,7 @@ async function session(date){
   if(day(now)===date&&Math.floor(now/60000+330)%1440>=930)book.closeSession(now)
   const rows=names.map((name,i)=>{
    const b=bars.get(i)
-   return {name,t:book.last[i],price:b?.p,history:b?.a.slice(-60)||[],signal:b?.signal}
+   return {name,t:b?.priceTime??book.last[i],price:b?.p,history:b?.a.slice(-60)||[],signal:b?.signal}
   })
   const snapshot={rows,book,progress,active:engine.active,policy:engine.active?.version||'Rules',pendingCount:Object.keys(state.pending).length,
    dropped:state.dropped,last:Math.max(0,...Object.values(book.last)),recent:state.decisions.slice(-6).reverse()}

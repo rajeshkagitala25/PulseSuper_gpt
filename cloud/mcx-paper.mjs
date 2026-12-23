@@ -71,7 +71,7 @@ export function mcxPaper(b,r,q,t){
   const risk=ask-a.stop
   if(ask>=a.target){r.reason='Target passed';return}
   if(b.capped&&(risk+.001*ask)*r.mult>500){r.reason='One lot exceeds risk cap';return}
-  b.open.push({...a,entry:ask,risk,bid,time:t})
+  b.open.push({...a,entry:ask,risk,bid,time:t,filledAt:t})
   b.count++;r.reason='Paper fill';return true
  }
  if(b.lock){r.reason=b.lock;return}

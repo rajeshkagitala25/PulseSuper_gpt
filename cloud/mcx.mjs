@@ -104,9 +104,10 @@ async function maintainMcx(desk){
    if(m.book.day!==day(t)&&!m.book.open.length)return
    try{
     m.book.capped=desk.capped
-    mcxUpdate(m.rows,new Uint8Array(event.data),t,(r,q,frame)=>{
-     observeCommodity(desk,r,q,frame)
-    })
+    const held=new Set(m.book.open.map(o=>o.key)),updates=[]
+    mcxUpdate(m.rows,new Uint8Array(event.data),t,(r,q,frame)=>updates.push([r,q,frame]))
+    updates.sort(([a],[b])=>Number(held.has(b.key))-Number(held.has(a.key)))
+    for(const update of updates)observeCommodity(desk,...update)
     publishQuotes(desk,m.rows,true)
    }catch{return failed('MCX processing error')}
   })

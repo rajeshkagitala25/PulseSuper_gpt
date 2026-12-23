@@ -6,6 +6,20 @@
 @media(prefers-reduced-motion:reduce){.links .flow{animation:none}}
 #channels .node:nth-child(5) .icon{background:#502448;color:#ffb9dd}
 @media(max-width:680px){#channels .node:nth-child(5){grid-column:1/-1;justify-content:center}.values>*{min-width:0;overflow-wrap:anywhere}}
+.tickets{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:12px;margin-top:12px}
+#positions .order{padding:14px;border:1px solid #293a54;border-radius:13px;background:#0c1423;min-width:0;overflow-wrap:anywhere}
+#positions .pending{border-color:#73572f}
+#positions .values{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+#positions .metric strong{font-size:13px;overflow-wrap:anywhere}
+#positions small{display:block;margin-top:5px}
+#positions summary{cursor:pointer;color:var(--blue);padding:10px 0 2px}
+#positions .calc{border-top:1px solid var(--edge);margin-top:10px;padding-top:10px;gap:6px}
+#positions .calc strong{font-size:18px}
+#positions .track{height:5px;margin:12px 0;background:linear-gradient(90deg,#ac5267,#47526e,#249d90);position:relative;border-radius:6px}
+#positions .track i{position:absolute;top:-3px;width:3px;height:11px;background:white;border-radius:2px}
+#positions .track i:first-child{opacity:.52}
+#tracker .note{color:#9cacc7;font-size:12px;line-height:1.6}
+@media(max-width:420px){#positions .values{grid-template-columns:repeat(2,minmax(0,1fr))}#positions .order{padding:11px}}
 </style>
 <header><div class=shell><div class=brand><svg viewBox="0 0 34 34" aria-hidden=true><rect width="34" height="34" rx="10" fill="#2364e7"/><path d="M4 18H10L14 8L19 26L23 15L26 18H30" stroke="white" fill="none" stroke-width="2.4" stroke-linejoin="round"/></svg>PulseSuper</div><nav id=tabs aria-label="Workspace"></nav><span class=badge>Paper only</span></div></header>
 <main>
@@ -15,7 +29,7 @@
 <div data-view=Orchestrator>
 <section class=hero><div class=row><h1>Parallel orchestrator</h1><span class=tag id=guard>Waiting for feed</span></div>
 <div class=network><div class=stack id=channels></div><svg class=links aria-hidden=true></svg><div class=core><canvas width=540 height=540 aria-hidden=true id=orb></canvas><div><span class=cap>Lead agent</span><strong id=stage>Standby</strong><small id=scan>0 / 16 fresh</small></div></div><svg class="links flip" aria-hidden=true></svg><div class=stack id=pipeline></div></div></section>
-<section id=tracker><div class=row><h2>Execution tracker</h2><div class=tags id=filters></div></div><div id=positions></div></section>
+<section id=tracker><div class=row><h2>Execution tracker</h2><div class=tags id=filters></div></div><div class=neg role=status id=feedGap></div><div class=note id=scope></div><div class=tickets id=positions></div></section>
 <div class=cols><section><div class=row><h2>Decision journal</h2><a id=journal href="/session" download="session.json" hidden>Equity session ↓</a></div><div id=decisions></div></section>
 <section><h2>Paper account</h2><p>Realised P&amp;L · today</p><div id=pnl class=amount>—</div><p id=summary>No session yet</p><div id=account></div></section></div></div>
 <div data-view=Markets hidden><div class=cols><section><div class=row><h2>Market structure</h2><select id=pick aria-label="Instrument"></select></div><p id=quote>Waiting for live quotes</p><div id=chart></div><p id=reason></p><div id=checks></div></section><section><h2>Watchlist</h2><div id=watch></div></section></div></div>
@@ -99,6 +113,19 @@ function node(root,i,title,info,click,active){
  child(n,'span','0'+(i+1),'icon')
  const d=child(n,'div','');child(d,'strong',title);child(d,'small',info);n.onclick=click
 }
+const expandedOrders=new Set()
+function tradeFigures(o,settled=false){
+ const units=o.mult??o.qty,price=settled?o.exit:o.mark
+ if(!Number.isFinite(units)||!Number.isFinite(price)||!Number.isFinite(o.entry))return null
+ const gross=(price-o.entry)*units,cost=(price+o.entry)*units*.0005
+ return {gross,cost,net:gross-cost}
+}
+function netRatio(o){
+ const stop=o.initialStop??o.stop
+ const risk=o.entry-stop+.0005*(stop+o.entry)
+ const reward=o.target-o.entry-.0005*(o.target+o.entry)
+ return risk>0&&Number.isFinite(reward)?reward/risk:null
+}
 function displayBoard(s,live){
  const hasMCX=groups.length===5,mc=hasMCX?data.mcx:null,contracts=mc?.rows||[]
  const current=data.day===data.today,eq=current?s?.book:null,cm=mc?.book?.day===data.today?mc.book:null
@@ -112,8 +139,9 @@ function displayBoard(s,live){
  const open=[...(s?.book.open||[]),...(mc?.book?.open||[]).map(convert)]
  const logsToday=[...(eq?.log||[]),...(cm?.log||[]).map(convert)].sort((x,y)=>y.closed-x.closed)
  const q=[...(eq?.queue||[]).filter(x=>x.expires>now&&!locked),...(cm?.armed||[]).filter(x=>x.until>now&&mc.active&&!cm.lock).map(convert)]
- const stale=o=>o.i==='mcx'?!mc.active||!mc.connected||Math.abs(now-o.time)>5000:!fresh(rows[o.i])
- const marked=o=>(o.mark-o.entry-.0005*(o.entry+o.mark))*(o.i==='mcx'?o.mult:o.qty)
+ const stale=o=>o.i==='mcx'?!mc.active||!mc.connected||!o.time||Math.abs(now-o.time)>5000:
+  !live||!(Math.abs(Date.now()-(o.markTime??rows[o.i]?.t))<=5000)
+ const marked=o=>tradeFigures(o)?.net??0
  const mtm=list=>(list||[]).reduce((v,o)=>v+marked(o),0)
  const eqOpen=mtm(eq?.open),mcOpen=mtm(cm?.open?.map(convert))
  const realised=(eq?.pnl||0)+(cm?.net||0),hasDay=!!(eq||cm),profit=realised+eqOpen+mcOpen
@@ -143,27 +171,59 @@ function displayBoard(s,live){
  })
  const queue=q.filter(x=>matches(x.i)),opened=open.filter(x=>matches(x.i)),logs=logsToday.filter(x=>matches(x.i))
  const items=[...queue.map(x=>[x,'Armed']),...opened.map(x=>[x,'Open']),...logs.map(x=>[x,'Settled'])]
- const narrowed=items.filter(([o,st])=>filter==='All'||filter===st||filter==='Trailing'&&st==='Open'&&o.stop>o.initialStop)
- const trail=opened.filter(o=>o.stop>o.initialStop).length
+ const narrowed=items.filter(([o,st])=>filter==='All'||filter===st||filter==='Trailing'&&st==='Open'&&!o.exiting&&o.stop>o.initialStop||filter==='Exit pending'&&st==='Open'&&o.exiting)
+ const trail=opened.filter(o=>!o.exiting&&o.stop>o.initialStop).length
  const select=v=>{filter=filter===v?'All':v;draw();$('tracker').scrollIntoView({block:'center'})}
  ;[['Armed',queue.length+' pending'],['Open',opened.length+' filled'],['Trailing',trail+' adjusted'],['Settled',logs.length+' closed']].forEach(([n,v],i)=>node('pipeline',i,n,v,()=>select(n),filter===n))
  put('filters','')
  if(group>=0)child($('filters'),'button',groups[group]+' ×','active').onclick=()=>{group=-1;draw()}
- for(const v of ['All','Armed','Open','Trailing','Settled'])child($('filters'),'button',v,filter===v?'active':'').onclick=()=>{filter=v;draw()}
+ for(const v of ['All','Armed','Open','Trailing','Exit pending','Settled'])child($('filters'),'button',v,filter===v?'active':'').onclick=()=>{filter=v;draw()}
+ const pending=opened.filter(o=>o.exiting).length
+ const lastEquity=Math.max(0,...Object.values(s?.book?.last||{}).filter(Number.isFinite))
+ put('feedGap',s?.book?.open?.length&&lastEquity&&now-lastEquity>60000?'Equity quotes stopped updating at '+clock(lastEquity)+' IST · Open P&L is provisional until fresh bids arrive.':'')
+ put('scope',queue.length+' armed · '+opened.length+' open including '+pending+' pending exits · '+logs.length+' settled · Estimated costs 0.05% per side')
  put('positions','')
- if(!narrowed.length)child($('positions'),'div',count?'No matching setups. Monitoring live quotes.':'Waiting for a fresh feed. Select Feed settings to check your connection.','muted')
+ if(!narrowed.length)child($('positions'),'div',count?'No orders match this view.':'Waiting for fresh quotes.','muted')
  for(const [o,st] of narrowed){
-  const card=child($('positions'),'div','','order'),head=child(card,'div','','row')
-  const future=o.i==='mcx'
-  child(head,'strong',(future?'MCX · '+o.name:names[o.i])+' · '+(o.strategy||'Breakout'))
-  child(head,'small',clock(o.created||o.t)+' IST'+(future?' · 1 lot':' · '+(o.quality??'—')+' pts'))
-  child(head,'span',st==='Settled'?o.exiting||st:o.exiting?'Exit pending':st==='Open'&&o.stop>o.initialStop?'Trailing':st,st==='Armed'?'tag':'badge')
+  const future=o.i==='mcx',held=st==='Open',done=st==='Settled'
+  const ref=o.id||(future?'M-'+String(o.key).split('|').pop()+'-'+o.created:o.i+'-'+Math.floor((o.created||o.t)/60000))
+  const wait=held&&!!o.exiting,old=held&&stale(o)
+  const card=child($('positions'),'article','','order'+(wait?' pending':''))
+  const head=child(card,'div','','row')
+  child(head,'strong',future?'MCX · '+o.name:names[o.i])
+  child(head,'span',done?'Settled':wait?'Exit pending':held&&o.stop>o.initialStop?'Trailing':st,wait||!held?'tag':'badge')
+  const filled=future?o.filledAt:o.t
+  const time=t=>t?clock(t):'—'
+  child(card,'small',[o.strategy||'Setup','Proposed '+time(o.created),filled?'Filled '+time(filled):'',done?'Closed '+time(o.closed):'','IST'].filter(Boolean).join(' · '))
   const values=child(card,'div','','values')
-  const net=st==='Settled'?o.net:st==='Open'?marked(o)+(o.net||0):null
-  for(const [k,v] of [['Entry',fmt(o.entry)],['Stop',fmt(o.stop)],['Target',fmt(o.target)],[o.exit?'Exit':'Mark',fmt(o.exit??o.mark??(future?contracts.find(x=>x.key===o.key):rows[o.i])?.price)],future?['Multiplier','×'+o.mult]:['Quantity',o.qty??'—'],['P&L',display(net)]])metric(values,k,v)
-  if(o.plan)child(card,'small','KNN · '+o.plan.samples+' matches · support '+fmt(o.plan.support)+' · volatility '+fmt(o.plan.vol)+' · estimated down / up '+fmt(o.plan.adverse)+' / '+fmt(o.plan.favourable))
-  if(o.carried)child(card,'small','Prior session exit · waiting for bid','neg')
-  if(st==='Open'&&stale(o))child(card,'small','Stale mark · exit requires a fresh bid','neg')
+  const price=done?o.exit:held?o.mark:(future?contracts.find(x=>x.key===o.key):rows[o.i])?.price
+  for(const [k,v] of [[held||done?'Entry':'Trigger',fmt(o.entry)],[done?'Avg exit':held?'Last bid':'Last price',fmt(price)],future?['Lot multiplier','×'+o.mult]:[held?'Shares left':'Shares',o.qty??'—'],['Stop',fmt(o.stop)],['Target',fmt(o.target)],['Net reward / risk',netRatio(o)==null?'—':netRatio(o).toFixed(2)+'×']])metric(values,k,v)
+  if(o.target>o.stop&&Number.isFinite(price)){
+   const bar=child(card,'div','','track')
+   for(const x of [o.entry,price])child(bar,'i','').style.left=Math.max(0,Math.min(99,100*(x-o.stop)/(o.target-o.stop)))+'%'
+  }
+  const figures=tradeFigures(o,done)
+  if(st!=='Armed'&&figures){
+   const pnl=done?o.net:figures.net
+   const calc=child(card,'div','','row calc')
+   child(calc,'span',done?'Realised net':old?'Open net · stale':'Open net · estimate')
+   child(calc,'strong',display(pnl),pnl<0?'neg':'pos')
+   child(card,'small','Gross '+display(figures.gross)+' · Est. costs '+display(figures.cost))
+   if(held&&o.initialQty>o.qty)child(card,'small','Partial exit · '+(o.initialQty-o.qty)+' filled · realised '+display(o.net)+' · trade total '+display(pnl+(o.net||0)))
+  }
+  if(held)child(card,'small','Bid time '+time(future?o.time:o.markTime??rows[o.i]?.t)+' IST'+(old?' · Stale · fresh bid required':''),old?'neg':'')
+  if(wait||done)child(card,'small',(wait?'Pending · ':'Exit · ')+(o.exiting||'Settled')+(wait?' · awaiting executable bid depth':''),wait?'neg':'')
+  if(!held&&!done)child(card,'small','Waiting for a qualifying ask · expires '+time(o.expires||o.until))
+  const detail=child(card,'details','')
+  child(detail,'summary','Decision & fills')
+  child(detail,'small',ref+' · Long'+(o.quality!=null?' · Rank score '+o.quality+' (not a probability)':''))
+  if(o.trigger!=null&&st!=='Armed')child(detail,'small','Trigger '+fmt(o.trigger)+' · entry slippage '+fmt(o.entry-o.trigger))
+  if(o.checks)child(detail,'small','Passed · '+Object.keys(o.checks).filter(k=>o.checks[k]===true).join(', '))
+  if(o.probability!=null)child(detail,'small','Breakout classifier '+fmt(o.probability))
+  if(o.plan)child(detail,'small','KNN · '+o.plan.samples+' matches · support '+fmt(o.plan.support)+' · volatility '+fmt(o.plan.vol)+' · estimated down / up '+fmt(o.plan.adverse)+' / '+fmt(o.plan.favourable))
+  if(o.carried)child(detail,'small','Prior session position')
+  detail.open=expandedOrders.has(ref)
+  detail.ontoggle=()=>{if(detail.isConnected)detail.open?expandedOrders.add(ref):expandedOrders.delete(ref)}
  }
  put('pnl',display(hasDay?realised:null))
  put('summary',data.today+' IST · '+(warning||'Estimated costs included'))

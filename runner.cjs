@@ -22,11 +22,15 @@ function consume([i,p,t,bid,ask,volume,askSize,bidSize],now=Date.now()){
  const min=Math.floor(t/60000)+330,daytime=min%1440
  const seq=book.sequence
  if(daytime<555||daytime>=935||t<=(book.last[i]||0))return
- if(i>=3&&(daytime>=930||book.open.some(o=>o.i===i&&o.carried))){
+ const held=book.open.find(o=>o.i===i)
+ const incomplete=![ask,volume,askSize].every(Number.isFinite)||askSize<1||volume<0||ask<=0
+ if(i>=3&&(daytime>=930||held?.carried||(held&&incomplete))){
+  // A fresh sell-side exit only needs executable bid depth. Never enter here.
+  if(daytime<930&&!held?.carried&&ask>0&&ask<bid)return
   if(daytime>=930)book.closeSession(t)
   if(!Number.isFinite(bid)||bid<=0||!Number.isFinite(bidSize)||bidSize<1)return
   book.tick(i,bid,t,null,true,bid,bidSize)
-  return {i,p,t,bid,ask,book,transitions:book.events.filter(e=>e.seq>seq).reverse()}
+  return {i,p,t,bid,ask,book,exitOnly:true,transitions:book.events.filter(e=>e.seq>seq).reverse()}
  }
  if(i>=3&&(![bid,ask,volume,askSize,bidSize].every(Number.isFinite)||bid<=0||ask<bid||bidSize<=0||askSize<=0||volume<0))return
  let b=bars.get(i)
@@ -40,12 +44,12 @@ function consume([i,p,t,bid,ask,volume,askSize,bidSize],now=Date.now()){
   b.start=b.volume
  }
  b.high=Math.max(b.high??p,p);b.low=Math.min(b.low??p,p)
- Object.assign(b,{min,p,volume,bid,ask})
+ Object.assign(b,{min,p,priceTime:t,volume,bid,ask})
  bars.set(i,b)
  if(daytime>=930)book.closeSession(t)
  const signal=daytime<915&&closed&&b.a.length>=30?evaluate(i,b,t,bid,ask):null
  if(signal)b.signal=signal
- const existing=book.open.find(x=>x.i===i)
+ const existing=held
  let veto=false
  if(signal&&consume.active&&signal.eligible&&signal.strategy==="Breakout"){
   const x=features(signal,bid,ask)
@@ -80,4 +84,16 @@ function consume([i,p,t,bid,ask,volume,askSize,bidSize],now=Date.now()){
  const transitions=book.events.filter(e=>e.seq>seq).reverse()
  return {i,p,t,bid,ask,volume,signal,book,transitions}
 }
-module.exports=Object.assign(consume,{book,bars})
+// Dispatch a single timestamped broker frame. Each symbol advances independently.
+// Keep account mutations atomic and apply exits before considering new entries.
+function frame(ticks,visit,now=Date.now()){
+ const held=new Set(book.open.map(o=>o.i))
+ const rank=new Map(book.queue.map((o,j)=>[o.i,j]))
+ const priority=([i])=>held.has(i)?-2:i<3?-1:rank.get(i)??rank.size
+ const ordered=[...ticks].sort((a,b)=>a[2]-b[2]||priority(a)-priority(b))
+ for(const tick of ordered){
+  const event=consume(tick,now)
+  if(event)visit(event)
+ }
+}
+module.exports=Object.assign(consume,{book,bars,frame})
