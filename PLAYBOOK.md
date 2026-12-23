@@ -91,3 +91,6 @@ Use closed 1/3/5/15/30 minute returns and next quotes only. Recheck risk and cos
 
 ## Execution tracker
 Use the current session's real paper records from each book, plus unresolved positions. Never manufacture contract labels or option trades. Keep balances separate. Display a trigger for armed orders and no net until a fill. Include partial proceeds exactly once. Preserve row expansion, section folding, keyboard focus and horizontal scroll on refresh. Test both builds at desktop and phone widths.
+
+### Paper instrument identity
+Use the same instrument labels in both trackers, Decision lab and history. Resolve MCX keys against the contract directory, never by price or nearest expiry. Show contract, expiry, product and trade side separately. Flag unknown or inconsistent records and preserve their audit data. Indices are references, ETFs are units and futures have no strike or CE/PE. Verify key-only records, mobile layouts and the production build before reporting deployment.

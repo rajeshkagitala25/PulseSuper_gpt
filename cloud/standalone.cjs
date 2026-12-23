@@ -4,6 +4,8 @@ const section=(a,b)=>bridge.slice(bridge.indexOf(a),bridge.indexOf(b))
 function wrap(path){return '(()=>{const module={exports:{}};'+read(path)+';return module.exports})()'}
 const html=read('cloud/mobile.html').replace(/<section id=setup>.*?<\/section>/s,
  '<section id=setup><h2>Upstox V3 · Cloud runner</h2><p id=cloudStatus>Checking worker…</p><button id=verify>Verify broker</button><p id=verification role=status></p></section>')
+ .replace('/*MCX_DIRECTORY*/{}',()=>JSON.stringify(Object.fromEntries(Object.values(JSON.parse(read('cloud/mcx.json'))).flat().map(([expiry,key,name,mult])=>[key,{expiry,name,mult}]))))
+ .replace('/*EQUITY_KEYS*/[]',()=>JSON.stringify(require('./quotes.cjs').keys))
  .replace('<p id=latency>', '<p id=screenFeed>Connecting quote stream…</p><p id=latency>')
  .replace('<section class=hero>',()=>read('cloud/lab.html')+'<section class=hero>')
  .replace('function draw(){',()=>read('cloud/lab-ui.js')+'\nfunction draw(){queuePaint();drawLab(data?.lab);')

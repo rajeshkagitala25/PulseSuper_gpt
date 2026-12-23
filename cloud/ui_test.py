@@ -105,7 +105,7 @@ with sync_playwright() as p:
     assert t.locator('#positions .order .neg').inner_text()=='-160.00'
     assert t.locator('#positions .order').first.locator('td').last.inner_text()=='—'
     assert t.locator('[data-view=Orchestrator] > section').first.get_attribute('id')=='tracker'
-    assert t.locator('#uiBuild').inner_text()=='Table · v11'
+    assert t.locator('#uiBuild').inner_text()=='v12'
     assert t.locator('#mcxBook .order,#labBooks .order').count()==0
     t.get_by_role('button',name='MCX',exact=True).click()
     assert t.locator('#mcxPositions tr.order').count()==3
@@ -136,6 +136,18 @@ with sync_playwright() as p:
     assert t.locator('#positions .order .neg').first.inner_text()=='-7.00'
     t.locator('#positions .tradeButton').first.click()
     assert 'Book B' in t.locator('#positions').inner_text()
+    assert 'NSE stock' in t.locator('#positions').inner_text()
+    gas=dict(trade,key='MCX_FO|578249',name=None,mult=1250,size=1)
+    state['lab']['segments']=[dict(segment='MCX',date=state['today'],last=ts,history=[],samples=1,books=[dict(labbook,recent=[gas],trades=[gas],events=[dict(t=ts,key=gas['key'],action='Close',reason='Stop')])])]
+    t.reload();t.locator('#bookFilter').select_option('B')
+    t.locator('#positions .tradeButton').first.click()
+    for sel in ['#positions','#labBooks','#mcxPositions']:
+     txt=t.locator(sel).text_content()
+     assert 'NATURALGAS FUT 28 DEC 26' in txt and 'MCX_FO' not in txt,txt
+    assert 'Expiry 28 Dec 2026' in t.locator('#positions').inner_text()
+    assert 'Buy → Sell' in t.locator('#positions').inner_text()
+    assert t.evaluate("instrument({key:'MCX_FO|578249',mult:10}).name")== 'Contract mismatch'
+    assert t.evaluate("instrument({key:'MCX_FO|unknown'}).name")=='Unresolved contract'
     state.pop('lab')
     assert t.evaluate('document.documentElement.scrollWidth')<=w
     state.update(day='2026-12-21');state['snapshot']['book']['open']=[]

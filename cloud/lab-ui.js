@@ -31,9 +31,9 @@ function drawLab(lab){
    child(details,'summary',b.id+' · '+(b.lock||b.wins+' wins / '+b.closed+' closed')+' · '+money(b.free)+' free · '+money(b.drawdown)+' drawdown'+(b.open.some(o=>o.stale)?' · Stale':''))
    details.open=labExpanded.has(id)
    details.ontoggle=()=>{if(details.isConnected)details.open?labExpanded.add(id):labExpanded.delete(id)}
-   for(const p of b.queue)child(details,'small',p.name+' · '+p.strategy+' · rank '+fmt(p.rank)+' · projected '+money(p.edge))
-   for(const e of b.events.slice(0,3))child(details,'div',clock(e.t)+' '+e.key+' · '+e.action+' · '+e.reason)
-   for(const o of b.recent.slice(-2))child(details,'small',o.key+' · '+o.reason+' · '+money(o.net))
+   for(const p of b.queue)child(details,'small',instrumentName(p)+' · '+p.strategy+' · rank '+fmt(p.rank)+' · projected '+money(p.edge))
+   for(const e of b.events.slice(0,3))child(details,'div',clock(e.t)+' '+instrumentName(e)+' · '+e.action+' · '+e.reason)
+   for(const o of b.recent.slice(-2))child(details,'small',instrumentName(o)+' · '+o.reason+' · '+money(o.net))
    if(!b.events.length&&!b.recent.length&&!b.queue.length)child(details,'small','No decisions recorded yet.')
   }
   for(const h of s.history)child(card,'div',h.date+' · '+h.books.map(b=>b.id+' '+money(b.net)).join(' / '))

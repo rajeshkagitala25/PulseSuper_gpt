@@ -1,6 +1,6 @@
 <!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><meta name=theme-color content="#090c13"><title>PulseSuper • Paper trading</title>
 <style>
-*{box-sizing:border-box}body{margin:0;color:#e9effc;background:#080b12;font:14px/1.5 system-ui,-apple-system,sans-serif;font-variant-numeric:tabular-nums;--edge:#233048;--muted:#98aac5;--blue:#70afff;--green:#58e8be}button,select,input{font:inherit;color:inherit;background:#141f32;border:1px solid #2b3e5a;border-radius:9px;padding:9px 14px;cursor:pointer}button:hover:not(:disabled),button:focus-visible{border-color:var(--blue);background:#192d4a}button:disabled{opacity:.48;cursor:default}a,b{color:var(--blue)}header{position:sticky;top:0;z-index:4;border-bottom:1px solid var(--edge);background:#0a0e17f5;backdrop-filter:blur(15px)}.shell,main{max-width:1360px;margin:auto;padding:0 3vw}.shell,.row,nav,.line,.bar,.tags{display:flex;gap:14px;align-items:center;justify-content:space-between}.shell{min-height:68px}.brand{font-size:20px;letter-spacing:-.8px;font-weight:750;display:flex;align-items:center;gap:8px}.brand svg{width:33px}nav{flex-wrap:wrap}#tabs{align-self:stretch;gap:19px}#tabs button{padding:0 5px;background:none;border:0;border-radius:0;border-bottom:2px solid transparent;color:var(--muted);font-size:13px;font-weight:560}#tabs .sel{color:var(--blue);border-color:var(--blue)}.badge,.tag,.cap{font:600 11px/1.4 ui-monospace,monospace;letter-spacing:1px;text-transform:uppercase}.badge,.tag{border-radius:6px;padding:4px 9px;color:var(--green);border:1px solid #1f524e;background:#0b2727}.tag{color:#ffcc81;border-color:#574930;background:#2b231a}.cap,small,p,footer{color:var(--muted)}small{font-size:12px}h1,h2,h3,p{margin:0}h1{font-size:21px;letter-spacing:-.55px}h2{font-size:17px;letter-spacing:-.25px}h3{font-size:14px}.row,.line,.tags{flex-wrap:wrap}section,.panel{min-width:0;background:#101622;border:1px solid var(--edge);border-radius:15px;margin-top:16px;padding:20px}.bar{margin-top:18px;flex-wrap:wrap}#health{font-size:13px;color:#ffce82}#stop{color:#ff9eaa;border-color:#563142;background:#291822}#connect,#launch{background:#2767ec;color:white;border-color:#4683fc;font-weight:600}.ticker{display:grid;grid-template-columns:repeat(4,1fr);padding:15px 0}.ticker div{padding:0 20px;border-right:1px solid var(--edge)}.ticker div:last-child{border:0}.ticker strong{font:600 19px ui-monospace,monospace;display:block;margin:6px 0 2px}.ticker small{font-size:11px}.hero{position:relative;overflow:hidden;background:radial-gradient(ellipse at 50% 48%,#193a7259,transparent 59%),#0e1523}.hero:before{content:'';position:absolute;inset:0;pointer-events:none;opacity:.26;background-image:radial-gradient(#5876a7 0.8px,transparent 1px);background-size:19px 19px;mask-image:linear-gradient(90deg,transparent,black,transparent)}.network{display:grid;grid-template-columns:24% 14% 24% 14% 24%;align-items:center;padding:20px 1% 5px;position:relative}.stack{display:grid;gap:12px}.node{width:100%;min-width:0;border-radius:34px;display:flex;gap:10px;align-items:center;text-align:left;padding:9px 14px;background:linear-gradient(120deg,#152039,#101724);height:59px}.node strong{display:block;font-size:13px}.node small{display:block;font-size:11px}.icon{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font:600 12px ui-monospace,monospace;background:#20447b55;color:#7cbbff;flex-shrink:0}.node:nth-child(2) .icon{color:#ac9dff;background:#352c665e}.node:nth-child(3) .icon{color:#46e2d0;background:#0e555655}.node:nth-child(4) .icon{color:#ffbd7c;background:#583e265e}.node.selected{border-color:#5098ff;box-shadow:0 0 15px #2a6fff23}.links{width:100%;height:272px;overflow:visible}.links path{fill:none;stroke:#3971ba;stroke-width:1.2}.links .flow{stroke:#83d7ff;stroke-dasharray:6 86;animation:run 3s linear infinite;filter:drop-shadow(0 0 4px #5c9eff)}@keyframes run{to{stroke-dashoffset:-184}}.flip{transform:scaleX(-1)}.flip .flow{animation-direction:reverse}.core{position:relative;display:grid;place-items:center;isolation:isolate;aspect-ratio:1;border-radius:50%;box-shadow:0 0 48px #1263e336,inset 0 0 28px #236bf12e;border:1px solid #3375ee88}.core canvas{width:112%;height:112%;position:absolute;z-index:-1}.core div{text-align:center;padding:16px 0;background:radial-gradient(ellipse,#0a1935 25%,transparent 72%);width:100%;text-shadow:0 2px 6px #000}.core strong{display:block;font-size:clamp(18px,2vw,28px);letter-spacing:-1px}.core .cap{color:#a7d4ff}.cols{display:grid;grid-template-columns:1.3fr 1fr;gap:16px}.cols>section{min-width:0}.line{padding:11px 0;border-bottom:1px solid var(--edge);font-size:13px}.line:last-child{border:0}.line b{font:500 13px ui-monospace,monospace}.amount{font-size:26px;font-weight:650;letter-spacing:-.8px}#setup p,#progress,#result,#reason,#quote,section>p{margin:12px 0}input{width:100%;margin:6px 0 12px;cursor:text}#chart svg{width:100%;height:180px}#watch{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;margin-top:14px}#watch button{display:flex;justify-content:space-between;font:12px ui-monospace,monospace;padding:10px 7px}.metric{padding:5px 0}.metric strong{display:block;font:600 14px/1.6 ui-monospace,monospace}.order{padding:14px 0;border-bottom:1px solid var(--edge)}.order:last-child{border:0}.values{display:grid;grid-template-columns:repeat(6,1fr);gap:7px;margin-top:10px}.muted{padding:23px 0 6px;color:var(--muted);font-size:13px}.pos{color:var(--green)}.neg{color:#ff91a7}.tags{justify-content:flex-start;gap:7px}.tags button{font-size:12px;padding:5px 12px}.active{color:var(--blue);border-color:#3868aa}footer{font-size:12px;margin:21px 0 32px}#latency{margin-top:10px;font:11px ui-monospace,monospace}.right{margin-left:auto}#journal{font-size:13px}.bar button{font-size:13px}.row span{overflow-wrap:anywhere}[hidden]{display:none!important}
+*{box-sizing:border-box}body{margin:0;color:#14263d;background:#f2f5fa;font:14px/1.5 system-ui,-apple-system,sans-serif;font-variant-numeric:tabular-nums;--edge:#dbe3ed;--muted:#52647b;--blue:#2256cb;--green:#007453}button,select,input{font:inherit;color:inherit;background:#fff;border:1px solid #d4dfed;border-radius:9px;padding:9px 14px;cursor:pointer}button:hover:not(:disabled),button:focus-visible{border-color:var(--blue);background:#e8f0ff}button:disabled{opacity:.48;cursor:default}a,b{color:var(--blue)}header{position:sticky;top:0;z-index:4;border-bottom:1px solid var(--edge);background:#0a0e17f5;backdrop-filter:blur(15px)}.shell,main{max-width:1360px;margin:auto;padding:0 3vw}.shell,.row,nav,.line,.bar,.tags{display:flex;gap:14px;align-items:center;justify-content:space-between}.shell{min-height:68px}.brand{font-size:20px;letter-spacing:-.8px;font-weight:750;display:flex;align-items:center;gap:8px}.brand svg{width:33px}nav{flex-wrap:wrap}#tabs{align-self:stretch;gap:19px}#tabs button{padding:0 5px;background:none;border:0;border-radius:0;border-bottom:2px solid transparent;color:var(--muted);font-size:13px;font-weight:560}#tabs .sel{color:var(--blue);border-color:var(--blue)}.badge,.tag,.cap{font:600 11px/1.4 ui-monospace,monospace;letter-spacing:1px;text-transform:uppercase}.badge,.tag{border-radius:6px;padding:4px 9px;color:var(--green);border:1px solid #b6e6d7;background:#e6f8f1}.tag{color:#925106;border-color:#edd29f;background:#fff6e6}.cap,small,p,footer{color:var(--muted)}small{font-size:12px}h1,h2,h3,p{margin:0}h1{font-size:21px;letter-spacing:-.55px}h2{font-size:17px;letter-spacing:-.25px}h3{font-size:14px}.row,.line,.tags{flex-wrap:wrap}section,.panel{min-width:0;background:#fff;border:1px solid var(--edge);border-radius:15px;margin-top:16px;padding:20px}.bar{margin-top:18px;flex-wrap:wrap}#health{font-size:13px;color:#334965}#stop{color:#b0213d;border-color:#f0cbd3;background:#fff6f7}#connect,#launch{background:#2767ec;color:white;border-color:#4683fc;font-weight:600}.ticker{display:grid;grid-template-columns:repeat(4,1fr);padding:15px 0}.ticker div{padding:0 20px;border-right:1px solid var(--edge)}.ticker div:last-child{border:0}.ticker strong{font:600 19px ui-monospace,monospace;display:block;margin:6px 0 2px}.ticker small{font-size:11px}.hero{position:relative;overflow:hidden;background:radial-gradient(ellipse at 50% 48%,#193a7259,transparent 59%),#0e1523}.hero:before{content:'';position:absolute;inset:0;pointer-events:none;opacity:.26;background-image:radial-gradient(#5876a7 0.8px,transparent 1px);background-size:19px 19px;mask-image:linear-gradient(90deg,transparent,black,transparent)}.network{display:grid;grid-template-columns:24% 14% 24% 14% 24%;align-items:center;padding:20px 1% 5px;position:relative}.stack{display:grid;gap:12px}.node{width:100%;min-width:0;border-radius:34px;display:flex;gap:10px;align-items:center;text-align:left;padding:9px 14px;background:linear-gradient(120deg,#152039,#101724);height:59px}.node strong{display:block;font-size:13px}.node small{display:block;font-size:11px}.icon{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font:600 12px ui-monospace,monospace;background:#20447b55;color:#7cbbff;flex-shrink:0}.node:nth-child(2) .icon{color:#ac9dff;background:#352c665e}.node:nth-child(3) .icon{color:#46e2d0;background:#0e555655}.node:nth-child(4) .icon{color:#ffbd7c;background:#583e265e}.node.selected{border-color:#5098ff;box-shadow:0 0 15px #2a6fff23}.links{width:100%;height:272px;overflow:visible}.links path{fill:none;stroke:#3971ba;stroke-width:1.2}.links .flow{stroke:#83d7ff;stroke-dasharray:6 86;animation:run 3s linear infinite;filter:drop-shadow(0 0 4px #5c9eff)}@keyframes run{to{stroke-dashoffset:-184}}.flip{transform:scaleX(-1)}.flip .flow{animation-direction:reverse}.core{position:relative;display:grid;place-items:center;isolation:isolate;aspect-ratio:1;border-radius:50%;box-shadow:0 0 48px #1263e336,inset 0 0 28px #236bf12e;border:1px solid #3375ee88}.core canvas{width:112%;height:112%;position:absolute;z-index:-1}.core div{text-align:center;padding:16px 0;background:radial-gradient(ellipse,#0a1935 25%,transparent 72%);width:100%;text-shadow:0 2px 6px #000}.core strong{display:block;font-size:clamp(18px,2vw,28px);letter-spacing:-1px}.core .cap{color:#a7d4ff}.cols{display:grid;grid-template-columns:1.3fr 1fr;gap:16px}.cols>section{min-width:0}.line{padding:11px 0;border-bottom:1px solid var(--edge);font-size:13px}.line:last-child{border:0}.line b{font:500 13px ui-monospace,monospace}.amount{font-size:26px;font-weight:650;letter-spacing:-.8px}#setup p,#progress,#result,#reason,#quote,section>p{margin:12px 0}input{width:100%;margin:6px 0 12px;cursor:text}#chart svg{width:100%;height:180px}#watch{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;margin-top:14px}#watch button{display:flex;justify-content:space-between;font:12px ui-monospace,monospace;padding:10px 7px}.metric{padding:5px 0}.metric strong{display:block;font:600 14px/1.6 ui-monospace,monospace}.order{padding:14px 0;border-bottom:1px solid var(--edge)}.order:last-child{border:0}.values{display:grid;grid-template-columns:repeat(6,1fr);gap:7px;margin-top:10px}.muted{padding:23px 0 6px;color:var(--muted);font-size:13px}.pos{color:var(--green)}.neg{color:#bc2742}.tags{justify-content:flex-start;gap:7px}.tags button{font-size:12px;padding:5px 12px}.active{color:var(--blue);border-color:#3868aa}footer{font-size:12px;margin:21px 0 32px}#latency{margin-top:10px;font:11px ui-monospace,monospace}.right{margin-left:auto}#journal{font-size:13px}.bar button{font-size:13px}.row span{overflow-wrap:anywhere}[hidden]{display:none!important}
 @media(max-width:910px){#tabs{gap:8px}.shell{padding-top:10px;flex-wrap:wrap;gap:8px}#tabs{order:4;width:100%;height:42px}.network{grid-template-columns:28% 10% 24% 10% 28%;padding-inline:0}.cols{grid-template-columns:1fr}.values{grid-template-columns:repeat(3,1fr)}.ticker div{padding:0 12px}.node{padding:7px 9px}}
 @media(max-width:680px){section{padding:14px;margin-top:12px}.ticker{grid-template-columns:1fr 1fr;row-gap:16px}.ticker div:nth-child(2){border:0}.ticker strong{font-size:16px}.network{display:flex;flex-direction:column;gap:0}.stack{width:100%;grid-template-columns:1fr 1fr;gap:8px}.node{height:55px;gap:6px;border-radius:16px}.node strong{font-size:12px}.node small{font-size:10px}.icon{width:23px;height:23px;font-size:10px}.links{height:38px;width:70%}.core{width:162px}.core strong{font-size:21px}.row,.bar{gap:8px}.bar{margin-top:12px}.bar button{padding:8px 10px}#health{width:100%}h1{font-size:18px}h2{font-size:15px}#tabs{overflow:auto;flex-wrap:nowrap;white-space:nowrap;gap:10px}#tabs button{font-size:12px}#watch{grid-template-columns:1fr}.tags{gap:5px}.metric strong{font-size:12px}.badge,.tag{font-size:10px}.flip{transform:scaleY(-1)}}
 @media(prefers-reduced-motion:reduce){.links .flow{animation:none}}
@@ -12,19 +12,19 @@
 .fold[aria-expanded=true]:before,.tradeButton[aria-expanded=true]:before{transform:rotate(45deg) translateY(-2px)}
 section.folded>:not(.foldHead),section.folded>.foldHead.row>:not(h1,h2){display:none!important}
 #filters{margin:12px 0 8px}
-.tradeGrid{overflow-x:auto;container-type:inline-size;margin-top:12px;border:1px solid var(--edge);border-radius:10px;background:#0c1423}
+.tradeGrid{overflow-x:auto;container-type:inline-size;margin-top:12px;border:1px solid var(--edge);border-radius:10px;background:#fff}
 .tradeGrid table{width:100%;border-spacing:0;font-variant-numeric:tabular-nums;font-size:14px}
 .tradeGrid th,.tradeGrid td{padding:10px 14px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--edge)}
-.tradeGrid thead th{background:#162136;font-size:12px;color:#b1c3db}
-.tradeGrid th:first-child{text-align:left;position:sticky;left:0;background:#111d30;z-index:1;box-shadow:1px 0 var(--edge)}
+.tradeGrid thead th{background:#eff4fa;font-size:12px;color:#526681}
+.tradeGrid th:first-child{text-align:left;position:sticky;left:0;background:#f8fafc;z-index:1;box-shadow:1px 0 var(--edge)}
 .tradeGrid tbody th{padding:0;font-weight:600}
 .tradeGrid tr.order{cursor:pointer;padding:0}
-.tradeGrid .order:is(:hover,:focus-within,.selected)>*{background:#192b46}
-.tradeGrid .pending th{border-left:3px solid #ffcc81}
+.tradeGrid .order:is(:hover,:focus-within,.selected)>*{background:#eaf2ff}
+.tradeGrid .pending th{border-left:3px solid #925106}
 .tradeGrid .tradeButton{display:flex;align-items:center;gap:7px;width:100%;background:none;border:0;text-align:left;padding:10px 14px;white-space:normal;overflow-wrap:anywhere}
 .tradeGrid .tradeButton span{max-width:19em}
-.tradeGrid .tradeButton small{color:#a7b9d2;font-size:11px;font-weight:500}
-.tradeGrid .pending small,.tradeGrid .tradeButton .stale{color:#ffcc81}
+.tradeGrid .tradeButton small{color:#526681;font-size:11px;font-weight:500}
+.tradeGrid .pending small,.tradeGrid .tradeButton .stale{color:#925106}
 .tradeGrid td:last-child{font-weight:700}
 .tradeGrid .more{padding:0;text-align:left;white-space:normal;font-weight:400}
 .tradeGrid .tradePanel{width:100cqi;position:sticky;left:0;padding:14px 18px;overflow-wrap:anywhere;border-left:3px solid var(--blue)}
@@ -47,7 +47,7 @@ section.folded>:not(.foldHead),section.folded>.foldHead.row>:not(h1,h2){display:
 .tradeGrid .track{height:5px;margin:12px 0;background:linear-gradient(90deg,#ac5267,#47526e,#249d90);position:relative;border-radius:6px}
 .tradeGrid .track i{position:absolute;top:-3px;width:3px;height:11px;background:white;border-radius:2px}
 .tradeGrid .track i:first-child{opacity:.52}
-#tracker .note{color:#9cacc7;font-size:12px;line-height:1.6}
+#tracker .note{color:#526681;font-size:12px;line-height:1.6}
 @media(max-width:420px){.tradeGrid .values{grid-template-columns:repeat(2,minmax(0,1fr))}}
 /* Keep net visible on narrow screens. Stack price pairs in each table row. */
 @container (max-width: 600px){
@@ -56,7 +56,7 @@ section.folded>:not(.foldHead),section.folded>.foldHead.row>:not(h1,h2){display:
   display:grid;grid-template-columns:minmax(0,1.45fr) repeat(2,minmax(0,1fr)) minmax(0,1.12fr);
   grid-template-rows:auto auto;align-items:stretch;border-bottom:1px solid var(--edge)
  }
- .tradeGrid thead tr{background:#162136}
+ .tradeGrid thead tr{background:#eff4fa}
  .tradeGrid :is(th,td){font-size:12px;display:flex;align-items:center;justify-content:flex-end;border:0;padding:2px 4px;white-space:normal;overflow-wrap:anywhere;text-align:right}
  .tradeGrid thead th{font-size:11px}
  .tradeGrid tr>:is(th,td):first-child:not(.more,.empty){grid-area:1/1/3/2;justify-content:flex-start;padding:4px;text-align:left;box-shadow:none}
@@ -64,9 +64,9 @@ section.folded>:not(.foldHead),section.folded>.foldHead.row>:not(h1,h2){display:
  .tradeGrid .tradeButton:before{margin:0 3px 0 1px;width:6px;height:6px}
  .tradeGrid .tradeButton small{font-size:10px;margin-top:3px}
  .tradeGrid tr>:nth-child(2){grid-area:1/2;padding-top:8px}
- .tradeGrid tr>:nth-child(3){grid-area:2/2;padding-bottom:8px;color:#acbbd2}
+ .tradeGrid tr>:nth-child(3){grid-area:2/2;padding-bottom:8px;color:#526681}
  .tradeGrid tr>:nth-child(4){grid-area:1/3;padding-top:8px}
- .tradeGrid tr>:nth-child(5){grid-area:2/3;padding-bottom:8px;color:#acbbd2}
+ .tradeGrid tr>:nth-child(5){grid-area:2/3;padding-bottom:8px;color:#526681}
  .tradeGrid tr>:nth-child(6){grid-area:1/4/3/5;padding-right:7px}
  .tradeGrid .order td:nth-child(2):has(small){flex-direction:column;align-items:flex-end}
  .tradeGrid td small{margin:0;font-size:10px}
@@ -77,16 +77,58 @@ section.folded>:not(.foldHead),section.folded>.foldHead.row>:not(h1,h2){display:
 }
 @container (min-width: 600.01px){.tradeGrid .shortLabel{display:none}}
 #tracker{scroll-margin-top:110px}
-#uiBuild{color:#a9bfdb;font-size:12px;margin-right:auto}
+#uiBuild{color:#526681;font-size:12px;margin-right:auto}
 .summaryScroll{overflow:auto;margin:8px 0 14px}
 .summaryScroll table{width:100%;border-collapse:collapse;font-size:13px}
 .summaryScroll :is(td,th){text-align:right;padding:9px 6px;border-bottom:1px solid var(--edge);white-space:nowrap}
 .summaryScroll :is(td,th):first-child{text-align:left;white-space:normal}
-.summaryScroll th{color:#b1c3db;font-size:12px;background:#162136}
+.summaryScroll th{color:#526681;font-size:12px;background:#eff4fa}
 #labBooks details{padding:7px 0;border-bottom:1px solid var(--edge)}
 #labBooks summary{cursor:pointer;color:var(--blue)}
 #labBooks small{display:block;margin:6px 0}
 #labBooks>div+div{margin-top:20px}
+
+body{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+header,.hero{color:#f7faff;--muted:#becce1;--blue:#8cbaff;--green:#55e2bc;--edge:#354963}
+header{background:#102039}.brand,h1,h2,.ticker strong{letter-spacing:-.025em}
+header .badge{color:#7bf1cd;background:#163e46;border-color:#286064}
+.hero .neg{color:#ffaaba}.hero button:hover:not(:disabled),.hero button:focus-visible{background:#233a58}
+section,.panel{border-radius:12px;box-shadow:0 2px 5px #172f5306}
+button,select{font-weight:550;font-size:13px}
+.fold{font:inherit}.fold:hover:not(:disabled){background:transparent;color:var(--blue)}
+#tracker .mandate{margin:6px 0 12px;font-size:12px}
+#filters button{border-radius:20px;padding:6px 13px;color:#435774}
+#filters button.active{background:#1d50c5;color:white;border-color:#1d50c5}
+.tradeGrid .tradeButton .side{color:#2256b1;margin-top:3px;font-weight:600}
+.tradeGrid .tradeButton small{line-height:1.35;margin-top:2px}
+.tradeGrid .tradePanel{background:#f6f9ff}
+.tradeGrid .tradePanel .metric{background:white;padding:9px;border:1px solid var(--edge);border-radius:7px}
+.tradeGrid .tradePanel .metric small{margin-top:0}
+.tradeGrid .tradeButton:hover:not(:disabled){background:transparent}
+#watch button{display:grid;grid-template-columns:1fr auto;text-align:left;align-items:center;font:600 13px system-ui;padding:9px 12px}
+#watch span{grid-area:1/2/3/3;font-variant-numeric:tabular-nums}
+#watch small{font-weight:450}
+#labBooks details{padding:9px 0;border-bottom:1px solid var(--edge)}
+#labBooks summary{cursor:pointer;font-weight:550}
+#labBooks details small{display:block}
+@media(max-width:680px){#filters button{padding:5px 9px;font-size:12px}.ticker strong{font-size:18px}#health{font-size:12px}}
+
+.ticker strong,.ticker .cap{font-family:inherit;font-variant-numeric:tabular-nums}
+.ticker strong{font-weight:680;letter-spacing:-.015em}
+.ticker .cap{font-weight:650;letter-spacing:.05em}
+#screenFeed,#latency{font:500 12px/1.45 system-ui;margin:7px 2px}
+#screenFeed:empty,#latency:empty{display:none}
+.tradeGrid .tradeButton span{font-weight:650}
+@media(max-width:680px){
+ #tabs{gap:3px}
+ #tabs button{font-size:11px;padding:0 2px}
+ #filters{gap:4px}
+ #filters button{font-size:11px;padding:6px}
+ .bar .row{width:100%}
+ .bar .row button{flex:1}
+ .ticker{row-gap:10px;padding:12px 0}
+ .ticker strong{margin:3px 0 0}
+}
 </style>
 <header><div class=shell><div class=brand><svg viewBox="0 0 34 34" aria-hidden=true><rect width="34" height="34" rx="10" fill="#2364e7"/><path d="M4 18H10L14 8L19 26L23 15L26 18H30" stroke="white" fill="none" stroke-width="2.4" stroke-linejoin="round"/></svg>PulseSuper</div><nav id=tabs aria-label="Workspace"></nav><span class=badge>Paper only</span></div></header>
 <main>
@@ -94,7 +136,7 @@ section.folded>:not(.foldHead),section.folded>.foldHead.row>:not(h1,h2){display:
 <section class=ticker id=ticker></section>
 <p id=latency>Upstox V3 · Waiting for market data</p>
 <div data-view=Orchestrator>
-<section id=tracker><div class=row><h2>Execution tracker</h2><small id=uiBuild>Table · v11</small><select id=bookFilter aria-label="Paper book" hidden><option value="">All books</option><option value=A>A · Control</option><option value=B>B · Adaptive</option><option value=C>C · Statistical</option><option value=D>D · Hybrid</option></select></div><button id=updatePage hidden>Update dashboard</button><div class=tags id=filters></div><div class=neg role=status id=feedGap></div><div class=note id=scope></div><div id=positions class=tradeGrid role=region aria-label="Trades by instrument" tabindex=0>
+<section id=tracker><div class=row><h2>Execution tracker</h2><small id=uiBuild>v12</small><select id=bookFilter aria-label="Paper book" hidden><option value="">All books</option><option value=A>A · Control</option><option value=B>B · Adaptive</option><option value=C>C · Statistical</option><option value=D>D · Hybrid</option></select></div><button id=updatePage hidden>Update dashboard</button><p class=mandate>Long only · Stocks &amp; ETFs<span id=futureScope hidden> · MCX futures</span> · Indices for reference · Options off</p><div class=tags id=filters></div><div class=neg role=status id=feedGap></div><div class=note id=scope></div><div id=positions class=tradeGrid role=region aria-label="Trades by instrument" tabindex=0>
 <table aria-label="Execution tracker"><thead><tr><th scope=col>Instrument</th><th scope=col>Entry</th><th scope=col>Stop loss</th><th scope=col>Target</th><th scope=col><span class=fullLabel>Current / exit</span><span class=shortLabel>Now/exit</span></th><th scope=col>Net ₹</th></tr></thead><tbody id=tradeRows></tbody></table></div></section>
 <section class=hero><div class=row><h1>Parallel orchestrator</h1><span class=tag id=guard>Waiting for feed</span></div>
 <div class=network><div class=stack id=channels></div><svg class=links aria-hidden=true></svg><div class=core><canvas width=540 height=540 aria-hidden=true id=orb></canvas><div><span class=cap>Lead agent</span><strong id=stage>Standby</strong><small id=scan>0 / 16 fresh</small></div></div><svg class="links flip" aria-hidden=true></svg><div class=stack id=pipeline></div></div></section>
@@ -117,6 +159,23 @@ function health(h){
 function line(id,left,right){let d=document.createElement('div'),b=document.createElement('b');d.className='line';d.textContent=left;b.textContent=right;d.append(b);$(id).append(d)}
 const groups=['Nifty 50','Bank Nifty','Sensex','Equities'],names=['NIFTY 50','BANK NIFTY','SENSEX','RELIANCE','HDFCBANK','ICICIBANK','TCS','INFY','BHARTIARTL','SBIN','ITC','LT','KOTAKBANK','NIFTYBEES','BANKBEES','SENSEXETF']
 let group=-1,filter='All'
+const futureDirectory=/*MCX_DIRECTORY*/{},equityKeys=/*EQUITY_KEYS*/[]
+function instrument(o){
+ const saved=o.name&& !o.name.includes('|')?o.name:''
+ if(o.i==='mcx'||String(o.key).startsWith('MCX_FO|')){
+  const c=Object.hasOwn(futureDirectory,o.key)?futureDirectory[o.key]:null
+  const mismatch=c&&((saved&&saved!==c.name)||(o.mult!=null&&o.mult!==c.mult)||(o.created&&o.created>c.expiry))
+  return {name:mismatch?'Contract mismatch':c?.name||saved||'Unresolved contract',type:'MCX futures',
+   warning:mismatch?'Check symbol, expiry or multiplier':!c?'Unverified contract':'',
+   expiry:c&&!mismatch?new Date(c.expiry).toLocaleDateString('en-GB',{timeZone:'Asia/Kolkata',dateStyle:'medium'}):null,key:o.key}
+ }
+ const i=o.i??names.indexOf(o.key)
+ return {name:names[i]||saved||'Unknown instrument',type:i<0?'Unverified':i<3?'Reference only':i>=13?'NSE ETF':'NSE stock',key:equityKeys[i]}
+}
+function instrumentName(o){
+ const x=instrument(o)
+ return x.name+(x.warning?' · '+x.warning:'')
+}
 const category=i=>i==='mcx'?4:i<3?i:i>=13?i-13:3
 const matches=i=>group===-1||group===category(i)
 function child(parent,tag,text,cls=''){const n=document.createElement(tag);n.textContent=text;n.className=cls;parent.append(n);return n}
@@ -216,7 +275,7 @@ function labOrders(today,now){
   function add(o,st){
    const done=st==='Settled',armed=st==='Armed',future=s.segment==='MCX'
    const i=future?'mcx':names.indexOf(o.key)
-   list.push([{...o,i,book:b.id,name:o.name||o.key,entry:o.entry??o.trigger,mark:o.bid,
+   list.push([{...o,i,book:b.id,name:o.name,entry:o.entry??o.trigger,mark:o.bid,
     initialQty:o.size,qty:o.qty??o.size,markTime:o.time,filledAt:o.t,
     exit:done?o.avg:null,exiting:done?o.reason:o.exit,expires:o.until,
     id:b.id+'-'+o.key+'-'+(o.created??o.t),stale:!armed&&!done&&(o.stale||now-o.time>5000)} ,st])
@@ -267,10 +326,11 @@ function displayBoard(s,live){
   put('health','Equities · '+(ec?ec+' fresh':live?'Waiting for quotes':'Offline')+'  |  MCX · '+(!mc?'Loading':!mc.active?'Disabled':mc.connected?mcCount+' fresh':mc.status))
   put('latency',mc?.active?'MCX · '+mc.status+(mc.lastFrame?' · last frame '+clock(mc.lastFrame)+' IST':''):'MCX disabled')
  }
+ $('futureScope').hidden=!hasMCX
  put('ticker','')
  for(let i=0;i<4;i++){
   const r=rows[i],card=child($('ticker'),'div','')
-  child(card,'small',i===3?'NET PAPER P&L':names[i],'cap')
+  child(card,'small',i===3?'NET PAPER P&L':names[i]+' · Index','cap')
   child(card,'strong',i===3?display(hasDay?profit:null):fmt(r?.price),i===3&&hasDay?(profit<0?'neg':'pos'):'')
   child(card,'small',i===3?warning||open.length+' open · '+logsToday.length+' settled':fresh(r)?clock(r.t):r?.t?'Stale · '+clock(r.t):'No quotes')
  }
@@ -313,7 +373,8 @@ function displayBoard(s,live){
    const ref=o.id||(future?'M-'+String(o.key).split('|').pop()+'-'+(o.created??o.filledAt??o.closed):o.i+'-'+(o.created||o.t))
    const expansionKey=body.id+'-'+ref
    const wait=held&&!!o.exiting,old=held&&(o.book?o.stale:stale(o))
-   const title=o.name||names[o.i]||o.key||'Unknown'
+   const info=instrument(o),title=info.name
+   const side=done?'Buy → Sell':held?'Buy · Long':'Buy pending'
    const status=done?'Settled':wait?'Exit pending':held&&o.stop>o.initialStop?'Trailing':st
    const price=done?o.exit:held?o.mark:(future?contracts.find(x=>x.key===o.key):rows[o.i])?.price
    const figures=o.book?null:tradeFigures(o,done)
@@ -323,7 +384,9 @@ function displayBoard(s,live){
    const toggle=child(th,'button','','tradeButton')
    toggle.type='button';toggle.dataset.ref=ref
    const label=child(toggle,'span',title)
-   child(label,'small',[(o.book||'A'),future?'MCX':'',status,old?'Stale':''].filter(Boolean).join(' · '),old?'stale':'')
+   child(label,'small',side+' · '+info.type,'side')
+   if(info.warning)child(label,'small',info.warning,'stale')
+   child(label,'small',['Book '+(o.book||'A'),status,old?'Stale':''].filter(Boolean).join(' · '),old?'stale':'')
    for(const value of [o.entry,o.stop,o.target,price])child(tr,'td',fmt(value))
    if(st==='Armed')child(tr.cells[1],'small','Trigger')
    const value=Number.isFinite(net)?Number(net.toFixed(2)):null
@@ -349,11 +412,13 @@ function displayBoard(s,live){
     const head=child(card,'div','','row')
     child(head,'strong',future?'MCX · '+title:title)
     child(head,'span',status,wait||!held?'tag':'badge')
+    child(card,'small',['Paper',side,info.type,info.expiry?'Expiry '+info.expiry:'',future?'No strike or option side':''].filter(Boolean).join(' · '))
+    if(info.warning)child(card,'small',info.warning+(o.name&&!o.name.includes('|')?' · Saved as '+o.name:''),'neg')
     const filled=future?o.filledAt:o.t
     const time=t=>t?clock(t):'—'
     child(card,'small',[o.strategy||'Setup','Proposed '+time(o.created),filled?'Filled '+time(filled):'',done?'Closed '+time(o.closed):'','IST'].filter(Boolean).join(' · '))
     const values=child(card,'div','','values')
-    for(const [k,v] of [[held||done?'Entry':'Trigger',fmt(o.entry)],[done?'Avg exit':held?'Last bid':'Last price',fmt(price)],future?['Lot multiplier',o.mult?'×'+o.mult:'—']:[held?'Shares left':'Shares',o.qty??'—'],['Stop',fmt(o.stop)],['Target',fmt(o.target)],o.book?['Rank',fmt(o.rank)]:['Net reward / risk',netRatio(o)==null?'—':netRatio(o).toFixed(2)+'×']])metric(values,k,v)
+    for(const [k,v] of [[held||done?'Entry':'Trigger',fmt(o.entry)],[done?'Avg exit':held?'Last bid':'Last price',fmt(price)],future?['Lot size',o.mult?'1 ×'+o.mult:'—']:[info.type==='NSE ETF'?'ETF units':held?'Shares left':'Shares',o.qty??'—'],['Stop',fmt(o.stop)],['Target',fmt(o.target)],o.book?['Rank',fmt(o.rank)]:['Net reward / risk',netRatio(o)==null?'—':netRatio(o).toFixed(2)+'×']])metric(values,k,v)
     if(o.target>o.stop&&Number.isFinite(price)){
      const bar=child(card,'div','','track')
      for(const x of [o.entry,price])child(bar,'i','').style.left=Math.max(0,Math.min(99,100*(x-o.stop)/(o.target-o.stop)))+'%'
@@ -375,7 +440,8 @@ function displayBoard(s,live){
     if(!held&&!done)child(card,'small','Waiting for a qualifying ask · expires '+time(o.expires||o.until))
     const detail=child(card,'div','')
     child(detail,'strong','Decision & fills')
-    child(detail,'small',ref+' · Long'+(o.quality!=null?' · Rank score '+o.quality+' (not a probability)':''))
+    child(detail,'small','Paper ID '+String(ref).replace('MCX_FO|','')+(o.quality!=null?' · Rank score '+o.quality+' (not a probability)':''))
+    if(info.key)child(detail,'small',future?'Upstox MCX token · '+String(info.key).split('|').pop():'Upstox instrument · '+info.key)
     if(o.trigger!=null&&st!=='Armed')child(detail,'small','Trigger '+fmt(o.trigger)+' · entry slippage '+fmt(o.entry-o.trigger))
     if(o.checks)child(detail,'small','Passed · '+Object.keys(o.checks).filter(k=>o.checks[k]===true).join(', '))
     if(o.probability!=null)child(detail,'small','Breakout classifier '+fmt(o.probability))
@@ -399,7 +465,7 @@ function displayBoard(s,live){
  const history=(current?s?.recent||[]:[]).filter(x=>matches(x[1])).map(([t,i,a,r])=>[t,names[i],a,r])
  if(mc&&matches('mcx')){
   for(const r of contracts)if(r.time&&r.reason)history.push([r.time,r.name,'MCX',r.reason])
-  for(const [o,st] of items)if(o.i==='mcx')history.push([o.closed||o.created,o.name,st,o.exiting||o.strategy])
+  for(const [o,st] of items)if(o.i==='mcx')history.push([o.closed||o.created,instrumentName(o),st,o.exiting||o.strategy])
  }
  if(!history.length)child($('decisions'),'div','No matching decisions yet.','muted')
  for(const [t,name,action,reason] of history.sort((a,b)=>b[0]-a[0]).slice(0,24))line('decisions',clock(t)+' · '+name,action+' · '+reason)
@@ -410,6 +476,7 @@ function displayBoard(s,live){
  names.forEach((n,i)=>{
   const r=rows[i],btn=child($('watch'),'button',n)
   child(btn,'span',fmt(r?.price),fresh(r)?'pos':'')
+  child(btn,'small',instrument({i}).type)
   btn.onclick=()=>{$('pick').value=i;draw()}
  })
  const r=rows[+$('pick').value]
@@ -423,7 +490,7 @@ function displayBoard(s,live){
 }
 
 function draw(){
- $('updatePage').hidden=!data.build||data.build==='desk-11-table'
+ $('updatePage').hidden=!data.build||data.build==='desk-12-contracts'
  const {snapshot:s,updated,model:m,controls:c,today,day}=data
  renderLimits(c.limits==='capped')
  const age=Date.now()-updated,online=s&&age<20000&&today===day

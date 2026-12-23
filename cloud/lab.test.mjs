@@ -116,8 +116,8 @@ test('built dashboard compiles and renders both waiting and active comparison st
  assert.match(html,/id=labBooks/)
  for(const m of html.matchAll(/<script>([\s\S]*?)<\/script>/g))new Function(m[1])
  const output=[]
- const render=new Function('$','put','child','clock','fmt',readFileSync('cloud/lab-ui.js','utf8')+';return drawLab')(
-  ()=>({replaceChildren(){}}),(k,v)=>output.push(v),(k,tag,v)=>{output.push(v);return {}},String,String)
+ const render=new Function('$','put','child','clock','fmt','instrumentName',readFileSync('cloud/lab-ui.js','utf8')+';return drawLab')(
+  ()=>({replaceChildren(){}}),(k,v)=>output.push(v),(k,tag,v)=>{output.push(v);return {}},String,String,o=>o.name||o.key)
  render()
  const l=make();trade(l)
  render({segments:l.view(start+8000)})
