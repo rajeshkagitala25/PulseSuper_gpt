@@ -77,3 +77,5 @@ Release slack-4 • At compatibility date 2026-06-19, workerd 2026-12-17 reprodu
 
 Morning checks • The user confirmed Slack test receipt and signed commands. At 08:50 IST weekdays verify Upstox authorisation, V3 upgrade and subscription send with a temporary socket. Close it and audit the outcome once per day. Never claim tick freshness from this probe. Reuse the runtime Analytics Token until expiry or revocation. No automated token issuance. Keep Slack status, health, realised P&L, closed-trade win rate and reports distinct. No trading changes.
 desk-5 release gates passed for both builds, engine and desk checks, 45 cloud/strategy tests, three auth unit tests and 390/1376 browser tests. The scheduled broker check used isolated fixtures. Production cron execution and fresh market ticks require live confirmation.
+
+Slack frequency • The weekday 08:50 IST broker check is the single scheduled health notification. Keep equity and MCX health changes local, including reconnects and stale states. Retire queued Health rows on startup without deleting history. Preserve /pulse health, trade alerts, control messages and reports.

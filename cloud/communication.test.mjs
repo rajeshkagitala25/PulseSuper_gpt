@@ -192,3 +192,23 @@ test('08:50 IST scheduled broker probe closes temporary socket and reports once 
  await d.morningCheck()
  assert.match(queryDesk(d,'health'),/Failed · Missing UPSTOX/)
 })
+test('Only the morning broker check posts health, including across reconnects and restarts',async t=>{
+ const {ctx,d,env,events,advance}=fixture(t,true)
+ const posts=[]
+ t.mock.method(globalThis,'fetch',async(url,opts)=>{posts.push(JSON.parse(opts.body).text);return new Response('ok')})
+ await d.morningCheck();await d.sending
+ for(const connected of [false,true,false,true]){
+  advance(10000)
+  d.ws=connected?{}:null
+  heartbeat(d);await d.sending
+ }
+ assert.ok(events().filter(e=>e.action==='Health').length>=4)
+ ctx.storage.sql.exec("UPDATE audit SET delivery='queued' WHERE action='Health'")
+ const restarted=new PaperDesk(ctx,env)
+ await restarted.morningCheck();heartbeat(restarted);await restarted.sending
+ assert.ok(events().filter(e=>e.action==='Health').every(e=>e.delivery==='local'))
+ assert.equal(posts.length,1);assert.match(posts[0],/Broker check/)
+ assert.match(queryDesk(restarted,'health'),/Feed health/)
+ advance(86400000);await restarted.morningCheck();await restarted.sending
+ assert.equal(posts.length,2)
+})

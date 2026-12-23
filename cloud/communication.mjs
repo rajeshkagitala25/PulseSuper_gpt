@@ -21,7 +21,7 @@ function slackDiagnostics(d,req){
  const worker=req.headers.get('x-pulse-bindings'),desk=slackPresence(d.env)
  const missing=bits=>slackKeys.filter((k,i)=>bits[i]!=='1').join(', ')||'none'
  const edge=/^[01]{4}$/.test(worker||'')?missing(worker):'unknown'
- return 'desk-5 · Missing in Worker — '+edge+' · Missing in runner — '+missing(desk)
+ return 'desk-6 · Missing in Worker — '+edge+' · Missing in runner — '+missing(desk)
 }
 function auditInit(d){
  const sql=d.ctx.storage.sql
@@ -30,6 +30,7 @@ function auditInit(d){
  sql.exec("CREATE INDEX IF NOT EXISTS audit_times ON audit(ts)")
  sql.exec("CREATE TABLE IF NOT EXISTS slack_requests(signature TEXT PRIMARY KEY, expires INTEGER)")
  sql.exec("CREATE TABLE IF NOT EXISTS slack_rate(id INTEGER PRIMARY KEY, next INTEGER)")
+ sql.exec("UPDATE audit SET delivery='local',priority=0 WHERE delivery='queued' AND action='Health'")
  d.seenHealth={}
 }
 function guarded(d,fn){
@@ -117,7 +118,7 @@ function heartbeat(d){
    const info=feedState(d,segment,now),key=info.status+' '+info.lock
    if(d.seenHealth[segment]!==key){
     d.seenHealth[segment]=key
-    audit(d,segment,'Health',{...info,agent:'Feed monitor'},'',info.lock||/Stale|Offline/.test(info.status)?2:1)
+    audit(d,segment,'Health',{...info,agent:'Feed monitor'},'',0)
    }
   }
   const minute=Math.floor(now/60000+330)%1440
