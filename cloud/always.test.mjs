@@ -108,7 +108,7 @@ test('MCX monitor is isolated, shares one subscription, persists and rejects cro
  assert.equal((await control('start','https://wrong.test')).status,403)
  const first=await (await control('start')).json()
  try{
-  assert.equal(first.rows.length,9)
+  assert.deepEqual(first.rows.map(r=>r.asset).sort(),['COPPER','GOLDPETAL','NATGASMINI','NATURALGAS'])
   assert.equal(sent.data.mode,'full')
   assert.ok(sent.data.instrumentKeys.every(k=>k.startsWith('MCX_FO|')))
   assert.equal((await (await control('start')).json()).active,true)
@@ -181,7 +181,7 @@ test('MCX requires consecutive bars, arms, waits for next quote, fills once, clo
  const b={day:'2026-12-22',count:0,net:0,losses:0,open:[],log:[],armed:[]}
  const start=Date.UTC(2026,11,22,12,30)
  function warm(mult){
-  const r={asset:'CRUDEOILM',key:'MCX_FO|unit',name:'Test',tick:1,mult,expiry:start+1e9}
+  const r={asset:'CRUDEOILM',key:'MCX_FO|unit',name:'Test',tick:1,mult,expiry:start+5*86400000}
   for(let i=0;i<=30;i++){
    r.price=6000+i
    mcxPaper(b,r,{ask:r.price,bid:r.price-1,bidQty:1,askQty:1,volume:100*i},start+i*60000)
@@ -258,10 +258,38 @@ test('Authenticated dashboard matches advertised version even with an older desk
  assert.equal(page.headers.get('x-pulsesuper-build'),build)
  assert.match(page.headers.get('content-security-policy'),/frame-ancestors 'none'/)
  const body=await page.text()
- assert.ok(body.includes('id=uiBuild data-build="'+build+'">v13'))
+ assert.ok(body.includes('id=uiBuild data-build="'+build+'">v14'))
  assert.ok(body.includes('NATURALGAS FUT 28 DEC 26'))
  env.DESK={idFromName:()=>1,get:()=>({fetch:()=>Response.json({build:'old'})})}
  const state=await entry.fetch(new Request('https://desk.test/state',{headers:{authorization}}),env)
  assert.equal(state.headers.get('x-pulsesuper-build'),build)
  assert.equal((await state.json()).build,'old')
+})
+test('MCX uses IST month, skips absent expiries and refuses later-month pending fills',async()=>{
+ const {contractsFor,mcxPaper}=await import('../standalone/worker.mjs')
+ const now=Date.UTC(2026,11,23,12),jan=Date.UTC(2027,0,19,18),dec=Date.UTC(2026,11,28,18)
+ const catalog={gas:[[jan,'jan'],[dec,'dec']],oil:[[jan,'oil']]}
+ assert.deepEqual(contractsFor(catalog,now).map(r=>r.key),['dec'])
+ assert.equal(contractsFor(catalog,Date.UTC(2026,11,31,18,29)).length,0)
+ assert.equal(contractsFor(catalog,Date.UTC(2026,11,31,18,30)).length,2)
+ const r={asset:'test',key:'jan',expiry:jan,tick:1,mult:1,price:100}
+ const b={day:'2026-12-23',count:0,open:[],net:0,armed:[{key:'jan',created:now-1,trigger:100,stop:99,target:101,until:now+5000}],log:[]}
+ mcxPaper(b,r,{bid:100,ask:100,bidQty:1,askQty:1},now)
+ assert.equal(b.open.length,0);assert.equal(r.reason,'Outside current month')
+ b.open.push({key:'jan',entry:100,mult:1,stop:99,target:101})
+ mcxPaper(b,r,{bid:102,bidQty:1},now+1)
+ assert.equal(b.log[0].exit,102)
+})
+test('IST expiry windows include shifted expiries, skip later weeks, and reset on Monday',async()=>{
+ const {allowedExpiry}=await import('../standalone/worker.mjs')
+ const now=Date.UTC(2026,11,23,5),later=Date.UTC(2026,11,29,10)
+ for(const index of ['NIFTY','SENSEX']){
+  assert.ok(allowedExpiry(index,Date.UTC(2026,11,24,10),now))
+  assert.equal(allowedExpiry(index,later,now),false)
+  assert.equal(allowedExpiry(index,later,Date.UTC(2026,11,27,18,29)),false)
+  assert.ok(allowedExpiry(index,later,Date.UTC(2026,11,27,18,30)))
+  assert.equal(allowedExpiry(index,now,now),false)
+ }
+ assert.ok(allowedExpiry('BANKNIFTY',later,now))
+ assert.equal(allowedExpiry('BANKNIFTY',Date.UTC(2027,0,5),now),false)
 })

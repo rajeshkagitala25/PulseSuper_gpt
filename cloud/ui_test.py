@@ -104,8 +104,9 @@ with sync_playwright() as p:
     t.locator('#positions .order').nth(4).wait_for()
     assert t.locator('#positions .order .neg').inner_text()=='-160.00'
     assert t.locator('#positions .order').first.locator('td').last.inner_text()=='—'
-    assert t.locator('[data-view=Orchestrator] > section').first.get_attribute('id')=='tracker'
-    assert t.locator('#uiBuild').inner_text()=='v13'
+    assert t.locator('[data-view=Orchestrator] > section').first.get_attribute('class')=='hero'
+    assert t.locator('.hero').bounding_box()['y']<t.locator('#ticker').bounding_box()['y']<t.locator('#tracker').bounding_box()['y']
+    assert t.locator('#uiBuild').inner_text()=='v14'
     assert t.locator('#mcxBook .order,#labBooks .order').count()==0
     t.get_by_role('button',name='MCX',exact=True).click()
     assert t.locator('#mcxPositions tr.order').count()==3
@@ -148,6 +149,13 @@ with sync_playwright() as p:
     assert 'Buy → Sell' in t.locator('#positions').inner_text()
     assert t.evaluate("instrument({key:'MCX_FO|578249',mult:10}).name")== 'Contract mismatch'
     assert t.evaluate("instrument({key:'MCX_FO|unknown'}).name")=='Unresolved contract'
+    opt=dict(instrument_key='NSE_FO|50979',asset_symbol='NIFTY',strike_price=27000,instrument_type='PE',expiry=1798568999000)
+    option=dict(trade,key=opt['instrument_key'],contract=opt)
+    state['lab']['segments']=[dict(segment='Equity',date=state['today'],last=ts,history=[],samples=1,books=[dict(labbook,recent=[option],trades=[option])])]
+    t.reload();t.locator('#bookFilter').select_option('B')
+    txt=t.locator('#positions .tradeButton').first.inner_text()
+    assert 'NIFTY 27000 PE' in txt and 'Put' in txt and '29 Dec 2026' in txt,txt
+    assert t.evaluate('x=>instrument(x).type',dict(opt,instrument_type='CE',instrument_key='NSE_FO|test'))=='Call'
     state.pop('lab')
     assert t.evaluate('document.documentElement.scrollWidth')<=w
     state.update(day='2026-12-21');state['snapshot']['book']['open']=[]
@@ -163,7 +171,7 @@ with sync_playwright() as p:
     t.evaluate('void refresh()')
     t.wait_for_url('**/?ui=desk-next')
     t.locator('#updatePage').wait_for()
-    state['build']='desk-13-sync'
+    state['build']='desk-14-expiry'
     t.evaluate('refresh()')
     assert t.locator('#updatePage').is_hidden()
    assert not errors,errors

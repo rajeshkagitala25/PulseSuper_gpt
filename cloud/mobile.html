@@ -134,13 +134,14 @@ button,select{font-weight:550;font-size:13px}
 <main>
 <button id=updatePage hidden>Update dashboard</button>
 <div class=bar><span id=health role=status>Checking session…</span><div class=row><button id=launch>Feed settings</button><button id=stop disabled>Stop entries</button></div></div>
+<div data-view=Orchestrator><section class=hero><div class=row><h1>Parallel orchestrator</h1><span class=tag id=guard>Waiting for feed</span></div>
+<div class=network><div class=stack id=channels></div><svg class=links aria-hidden=true></svg><div class=core><canvas width=540 height=540 aria-hidden=true id=orb></canvas><div><span class=cap>Lead agent</span><strong id=stage>Standby</strong><small id=scan>0 / 16 fresh</small></div></div><svg class="links flip" aria-hidden=true></svg><div class=stack id=pipeline></div></div></section>
+</div>
 <section class=ticker id=ticker></section>
 <p id=latency>Upstox V3 · Waiting for market data</p>
 <div data-view=Orchestrator>
-<section id=tracker><div class=row><h2>Execution tracker</h2><small id=uiBuild data-build="desk-13-sync">v13</small><select id=bookFilter aria-label="Paper book" hidden><option value="">All books</option><option value=A>A · Control</option><option value=B>B · Adaptive</option><option value=C>C · Statistical</option><option value=D>D · Hybrid</option></select></div><p class=mandate>Long only · Stocks &amp; ETFs<span id=futureScope hidden> · MCX futures</span> · Indices for reference · Options off</p><div class=tags id=filters></div><div class=neg role=status id=feedGap></div><div class=note id=scope></div><div id=positions class=tradeGrid role=region aria-label="Trades by instrument" tabindex=0>
+<section id=tracker><div class=row><h2>Execution tracker</h2><small id=uiBuild data-build="desk-14-expiry">v14</small><select id=bookFilter aria-label="Paper book" hidden><option value="">All books</option><option value=A>A · Control</option><option value=B>B · Adaptive</option><option value=C>C · Statistical</option><option value=D>D · Hybrid</option></select></div><p class=mandate>Long only · Stocks &amp; ETFs<span id=futureScope hidden> · Current-month MCX futures</span> · Indices for reference · Options off</p><div class=tags id=filters></div><div class=neg role=status id=feedGap></div><div class=note id=scope></div><div id=positions class=tradeGrid role=region aria-label="Trades by instrument" tabindex=0>
 <table aria-label="Execution tracker"><thead><tr><th scope=col>Instrument</th><th scope=col>Entry</th><th scope=col>Stop loss</th><th scope=col>Target</th><th scope=col><span class=fullLabel>Current / exit</span><span class=shortLabel>Now/exit</span></th><th scope=col>Net ₹</th></tr></thead><tbody id=tradeRows></tbody></table></div></section>
-<section class=hero><div class=row><h1>Parallel orchestrator</h1><span class=tag id=guard>Waiting for feed</span></div>
-<div class=network><div class=stack id=channels></div><svg class=links aria-hidden=true></svg><div class=core><canvas width=540 height=540 aria-hidden=true id=orb></canvas><div><span class=cap>Lead agent</span><strong id=stage>Standby</strong><small id=scan>0 / 16 fresh</small></div></div><svg class="links flip" aria-hidden=true></svg><div class=stack id=pipeline></div></div></section>
 <div class=cols><section><div class=row><h2>Decision journal</h2><a id=journal href="/session" download="session.json" hidden>Equity session ↓</a></div><div id=decisions></div></section>
 <section><h2>Paper account</h2><p>Realised P&amp;L · today</p><div id=pnl class=amount>—</div><p id=summary>No session yet</p><div id=account></div></section></div></div>
 <div data-view=Markets hidden><div class=cols><section><div class=row><h2>Market structure</h2><select id=pick aria-label="Instrument"></select></div><p id=quote>Waiting for live quotes</p><div id=chart></div><p id=reason></p><div id=checks></div></section><section><h2>Watchlist</h2><div id=watch></div></section></div></div>
@@ -162,6 +163,16 @@ const groups=['Nifty 50','Bank Nifty','Sensex','Equities'],names=['NIFTY 50','BA
 let group=-1,filter='All'
 const futureDirectory=/*MCX_DIRECTORY*/{},equityKeys=/*EQUITY_KEYS*/[]
 function instrument(o){
+ const opt=o.contract||o
+ if(['CE','PE'].includes(opt.instrument_type)){
+  const {instrument_type:right,asset_symbol:asset,strike_price:strike,expiry,instrument_key:key}=opt
+  const exchange=key?.split('|')[0]
+  if(!['NSE_FO','BSE_FO','MCX_FO'].includes(exchange)||!asset||!Number.isFinite(strike)||strike<=0||
+    !Number.isSafeInteger(expiry)||expiry<1e12||expiry>8e15||o.key&&o.key!==key||futureDirectory[key])
+   return {name:'Unresolved option',type:'Option',option:true,warning:'Check contract details'}
+  const date=new Date(expiry).toLocaleDateString('en-GB',{timeZone:'Asia/Kolkata',dateStyle:'medium'})
+  return {name:asset+' '+strike+' '+right+' · '+date,type:right==='CE'?'Call':'Put',option:true,expiry:date,key}
+ }
  const saved=o.name&& !o.name.includes('|')?o.name:''
  if(o.i==='mcx'||String(o.key).startsWith('MCX_FO|')){
   const c=Object.hasOwn(futureDirectory,o.key)?futureDirectory[o.key]:null
@@ -294,7 +305,7 @@ function labOrders(today,now){
  for(const s of data.lab?.segments||[])for(const b of s.books){
   function add(o,st){
    const done=st==='Settled',armed=st==='Armed',future=s.segment==='MCX'
-   const i=future?'mcx':names.indexOf(o.key)
+   const i=future?'mcx':o.contract?['NIFTY','BANKNIFTY','SENSEX'].indexOf(o.contract.asset_symbol):names.indexOf(o.key)
    list.push([{...o,i,book:b.id,name:o.name,entry:o.entry??o.trigger,mark:o.bid,
     initialQty:o.size,qty:o.qty??o.size,markTime:o.time,filledAt:o.t,
     exit:done?o.avg:null,exiting:done?o.reason:o.exit,expires:o.until,
@@ -432,13 +443,13 @@ function displayBoard(s,live){
     const head=child(card,'div','','row')
     child(head,'strong',future?'MCX · '+title:title)
     child(head,'span',status,wait||!held?'tag':'badge')
-    child(card,'small',['Paper',side,info.type,info.expiry?'Expiry '+info.expiry:'',future?'No strike or option side':''].filter(Boolean).join(' · '))
+    child(card,'small',['Paper',side,info.type,info.expiry?'Expiry '+info.expiry:'',future&&!info.option?'No strike or option side':''].filter(Boolean).join(' · '))
     if(info.warning)child(card,'small',info.warning+(o.name&&!o.name.includes('|')?' · Saved as '+o.name:''),'neg')
     const filled=future?o.filledAt:o.t
     const time=t=>t?clock(t):'—'
     child(card,'small',[o.strategy||'Setup','Proposed '+time(o.created),filled?'Filled '+time(filled):'',done?'Closed '+time(o.closed):'','IST'].filter(Boolean).join(' · '))
     const values=child(card,'div','','values')
-    for(const [k,v] of [[held||done?'Entry':'Trigger',fmt(o.entry)],[done?'Avg exit':held?'Last bid':'Last price',fmt(price)],future?['Lot size',o.mult?'1 ×'+o.mult:'—']:[info.type==='NSE ETF'?'ETF units':held?'Shares left':'Shares',o.qty??'—'],['Stop',fmt(o.stop)],['Target',fmt(o.target)],o.book?['Rank',fmt(o.rank)]:['Net reward / risk',netRatio(o)==null?'—':netRatio(o).toFixed(2)+'×']])metric(values,k,v)
+    for(const [k,v] of [[held||done?'Entry':'Trigger',fmt(o.entry)],[done?'Avg exit':held?'Last bid':'Last price',fmt(price)],info.option?['Units',o.qty??'—']:future?['Lot size',o.mult?'1 ×'+o.mult:'—']:[info.type==='NSE ETF'?'ETF units':held?'Shares left':'Shares',o.qty??'—'],['Stop',fmt(o.stop)],['Target',fmt(o.target)],o.book?['Rank',fmt(o.rank)]:['Net reward / risk',netRatio(o)==null?'—':netRatio(o).toFixed(2)+'×']])metric(values,k,v)
     if(o.target>o.stop&&Number.isFinite(price)){
      const bar=child(card,'div','','track')
      for(const x of [o.entry,price])child(bar,'i','').style.left=Math.max(0,Math.min(99,100*(x-o.stop)/(o.target-o.stop)))+'%'

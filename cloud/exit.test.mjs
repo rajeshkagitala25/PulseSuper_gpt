@@ -39,7 +39,7 @@ test('15:15 cancels entries, 15:30 liquidates only at fresh bids with available 
  e([3,100,end+2,98,100,1000,10,2],end+2);assert.equal(b.log[0].exiting,'Session close')
 })
 test('MCX above ₹500 risk and over five entries can fill one affordable lot at its proposed levels',()=>{
- const t=Date.UTC(2026,11,22,14),r={asset:'NATURALGAS',key:'g',expiry:t+1e9,mult:1250,tick:.1,price:300}
+ const t=Date.UTC(2026,11,22,14),r={asset:'NATURALGAS',key:'g',expiry:t+5*86400000,mult:1250,tick:.1,price:300}
  const a={key:'g',created:t-100,until:t+10000,trigger:300,stop:297,target:307,mult:1250}
  const b={day:'2026-12-22',net:-2000,losses:4,count:6,open:[],armed:[a],log:[]}
  mcxPaper(b,r,{bid:299.9,ask:300,bidQty:1,askQty:1,volume:300},t)

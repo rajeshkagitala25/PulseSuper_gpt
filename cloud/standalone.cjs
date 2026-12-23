@@ -7,7 +7,7 @@ const html=read('cloud/mobile.html').replace(/<section id=setup>.*?<\/section>/s
  .replace('/*MCX_DIRECTORY*/{}',()=>JSON.stringify(Object.fromEntries(Object.values(JSON.parse(read('cloud/mcx.json'))).flat().map(([expiry,key,name,mult])=>[key,{expiry,name,mult}]))))
  .replace('/*EQUITY_KEYS*/[]',()=>JSON.stringify(require('./quotes.cjs').keys))
  .replace('<p id=latency>', '<p id=screenFeed>Connecting quote stream…</p><p id=latency>')
- .replace('<section class=hero>',()=>read('cloud/lab.html')+'<section class=hero>')
+ .replace('<div class=cols>',()=>read('cloud/lab.html')+'<div class=cols>')
  .replace('function draw(){',()=>read('cloud/lab-ui.js')+'\nfunction draw(){queuePaint();drawLab(data?.lab);')
  .replace('<div data-view=Settings hidden>',()=>'<div data-view=Settings hidden>'+read('cloud/audit.html'))
  .replace('<div data-view=Markets',()=>read('cloud/mcx.html').replace('<!-- TRADES -->',()=>{

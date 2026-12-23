@@ -94,3 +94,6 @@ Use the current session's real paper records from each book, plus unresolved pos
 
 ### Paper instrument identity
 Use the same instrument labels in both trackers, Decision lab and history. Resolve MCX keys against the contract directory, never by price or nearest expiry. Show contract, expiry, product and trade side separately. Flag unknown or inconsistent records and preserve their audit data. Indices are references, ETFs are units and futures have no strike or CE/PE. Verify key-only records, mobile layouts and the production build before reporting deployment.
+
+### Expiry and dashboard rules
+Parallel orchestrator comes first. Use Indian calendar dates for new paper entries. MCX and BANKNIFTY require current month, NIFTY and SENSEX current Monday–Sunday week. Never substitute a later expiry. Preserve historical fills and manage existing positions by original key. Show call/put only from actual contract metadata. Display support and eligibility checks alone do not enable option trading.

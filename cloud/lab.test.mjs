@@ -79,7 +79,7 @@ test('owner stop and weakening across successive completed bars close positions'
 })
 test('MCX uses one affordable lot and separate clock',()=>{
  const l=make()
- for(const t of [start,start+1])l.frame('MCX',[row(t,'gold',t===start?signal:null,{expiry:start+864000000,mult:100})],{},t)
+ for(const t of [start,start+1])l.frame('MCX',[row(t,'gold',t===start?signal:null,{expiry:start+5*86400000,mult:100})],{},t)
  const b=l.states.MCX.books[0]
  assert.equal(b.open[0].qty,1);l.clock(end);assert.ok(!b.open[0].exit)
  l.clock(end+440*60000);assert.equal(b.open[0].exit,'Session close')
@@ -123,4 +123,9 @@ test('built dashboard compiles and renders both waiting and active comparison st
  render({segments:l.view(start+8000)})
  assert.match(output.join(' '),/adaptive fallback/)
  assert.match(output.join(' '),/Stale/)
+})
+test('MCX rejects next-month fills in every challenger book',()=>{
+ const l=make()
+ for(const t of [start,start+1])l.frame('MCX',[row(t,'oil',t===start?signal:null,{expiry:Date.UTC(2027,0,19),mult:10})],{},t)
+ for(const b of l.states.MCX.books){assert.equal(b.open.length,0);assert.equal(b.queue.length,0)}
 })

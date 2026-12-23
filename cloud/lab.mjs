@@ -107,6 +107,8 @@ function exposure(b,q,t,capped){
  if(b.open.some(o=>o.group===q.group))return 'Overlap'
  if(b.open.some(o=>o.exit||t-o.time>5000))return 'Stale or exiting'
  if(t<b.cool[q.key])return 'Cooldown'
+ if(q.contract&&!allowedExpiry(q.segment==='MCX'?'MCX':q.contract.asset_symbol,q.contract.expiry,t))return 'Outside expiry window'
+ if(q.segment==='MCX'&&!currentMonth(q.expiry,t))return 'Outside current month'
  if(q.segment==='MCX'&&!(q.expiry>t+86400000))return 'Expiry'
 }
 function bookView(b,now){
@@ -221,7 +223,7 @@ export class DecisionLab{
     if(net>0)b.wins++
     b.open.splice(b.open.indexOf(o),1)
     b.cool[q.key]=q.t+180000
-    b.log.push({key:o.key,name:o.name,created:o.created,trigger:o.trigger,mult:o.mult,stop:o.stop,
+    b.log.push({contract:o.contract,key:o.key,name:o.name,created:o.created,trigger:o.trigger,mult:o.mult,stop:o.stop,
      initialStop:o.initialStop,target:o.target,rank:o.rank,strategy:o.strategy,t:o.t,closed:q.t,reason:o.exit,size:o.size,entry:o.entry,
      avg:o.sold/o.size/o.mult,fees,net,late})
     if(b.id==='B')recordOutcome(s,o,q.t,net)
@@ -236,7 +238,7 @@ export class DecisionLab{
     const q=batch.find(v=>v.key===p.key&&v.t>p.created)
     if(!q)continue
     b.queue.splice(b.queue.indexOf(p),1)
-    const order=exposure(b,q,now,capped)||q.f?.veto||sizeOrder(b,p,q,capped)
+    const order=exposure(b,{...q,contract:p.contract||q.contract},now,capped)||q.f?.veto||sizeOrder(b,p,q,capped)
     if(typeof order==='string'||labMinute(q.t)>=cut||q.t>p.until||q.t-p.created>5000||q.exitOnly){skip(q,typeof order==='string'?order:'Expired');continue}
     b.open.push({...p,...order,bid:q.bid,high:q.bid,t:q.t,time:q.t,weak:0,reason:'Hold',sold:0})
     b.count++;changed=true
@@ -254,7 +256,7 @@ export class DecisionLab{
     const rank=ready?(b.id==='C'?p:(p+f.rank)/2):f.rank
     const {entry,stop,target,plan}=q.signal
     const proposal={...f,rank,p,version:model?.version,trigger:entry,initialStop:stop,stop,target,favourable:plan.favourable,
-     key:q.key,name:q.name,group:q.group,mult:q.mult,segment,created:q.t,until:q.t+15000}
+     contract:q.contract,key:q.key,name:q.name,group:q.group,mult:q.mult,segment,created:q.t,until:q.t+15000}
     const planSize=sizeOrder(b,proposal,q,capped)
     if(typeof planSize==='string'){skip(q,planSize);continue}
     proposal.rank=rank*.8+.2*Math.min(1,planSize.edge/planSize.risk)

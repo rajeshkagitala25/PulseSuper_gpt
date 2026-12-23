@@ -13,6 +13,7 @@ function paperGate(b,r,ask,t){
  const min=Math.floor(t/60000+330)%1440
  if(b.lock)return b.lock
  if(day(t)!==b.day||min<540||min>=1350)return 'Outside entry window'
+ if(!currentMonth(r.expiry,t))return 'Outside current month'
  if(r.expiry-t<=86400000)return 'Expiry guard'
  if(b.open.length>=2||(b.capped&&b.count>=5))return 'Position or daily limit'
  if(b.open.some(o=>o.group===mcxGroup(r.asset)))return 'Related contract already open'

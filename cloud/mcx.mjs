@@ -1,6 +1,17 @@
+function currentMonth(expiry,now){
+ return Number.isSafeInteger(expiry)&&expiry>now&&day(expiry).slice(0,7)===day(now).slice(0,7)
+}
+// Use exchange-listed expiries, including holiday shifts and month-end weekly dates.
+export function allowedExpiry(symbol,expiry,now){
+ if(!Number.isSafeInteger(expiry)||expiry<=now)return false
+ if(symbol==='BANKNIFTY'||symbol==='MCX')return currentMonth(expiry,now)
+ if(symbol!=='NIFTY'&&symbol!=='SENSEX')return false
+ const week=t=>Math.floor((t+19800000+3*86400000)/604800000)
+ return week(now)===week(expiry)
+}
 export function contractsFor(catalog,now){
  return Object.entries(catalog).flatMap(([asset,list])=>{
-  const c=list.find(([end])=>end>now)
+  const c=list.filter(([end])=>currentMonth(end,now)).sort((a,b)=>a[0]-b[0])[0]
   if(!c)return []
   const [expiry,key,name,mult,tick]=c
   return [{asset,expiry,key,name,mult,tick,count:0}]
@@ -86,12 +97,16 @@ async function maintainMcx(desk){
   for(const o of m.book.open)o.exitReason??='Time exit'
  }
  const next=contractsFor(mcxCatalog,now)
+ // Keep the original quote stream for legacy positions until all books exit.
+ const held=new Set([...m.book.open,...(desk.lab?.states.MCX?.books||[]).flatMap(b=>b.open)].map(o=>o.key))
+ for(const row of m.rows)if(held.has(row.key)&&row.expiry>now&&!next.some(r=>r.key===row.key))next.push(row)
  if(next.map(r=>r.key).join()!==m.rows.map(r=>r.key).join()){
   cancelPending(desk,m.book.armed,'Rolling contracts')
+  labRun(desk,l=>l.disconnect('MCX'))
   dropMcx(m,'Rolling contracts')
   m.rows=next.map(r=>m.rows.find(old=>old.key===r.key)||r)
  }
- if(!m.rows.length){m.status='Refresh the MCX instrument calendar';saveMcx(desk);return}
+ if(!m.rows.length){m.status='No current-month MCX contracts available';saveMcx(desk);return}
  if(m.ws&&now-Math.max(m.connectedAt||0,m.lastQuote||0)>90000&&mcxHours(now))return retryMcx(desk,m,'No executable quotes for 90 seconds')
  if(m.ws||m.retry>now){saveMcx(desk);return}
  m.connecting=true;m.status='Connecting to Upstox'
