@@ -78,6 +78,19 @@ with sync_playwright() as p:
    o={'i':3,'created':ts,'entry':100,'target':104,'initialStop':98,'stop':98,'mark':101,'qty':5,'strategy':'Breakout'}
    state.update(day=state['today'],updated=ts,snapshot={'last':ts,'rows':[{'t':ts,'history':[100,101],'name':'Test','price':101} for i in range(16)],'book':{'open':[o,dict(o,i=4)],'log':[],'count':2,'pnl':0,'queue':[]},'recent':[[ts,3,'Opened','Test']]})
    t.reload();t.wait_for_selector('#positions .order');assert t.locator('#positions .order').count()==2
+   first=t.locator('#positions .tradeButton').first
+   assert first.get_attribute('aria-expanded')=='false'
+   t.locator('#positions .order td').first.click()
+   assert first.get_attribute('aria-expanded')=='true'
+   assert 'Decision & fills' in t.locator('#positions').inner_text()
+   assert t.locator('#positions .order .pos').first.inner_text()=='+4.50'
+   t.evaluate('refresh()')
+   assert first.get_attribute('aria-expanded')=='true'
+   fold=t.locator('#tracker .fold')
+   fold.click();assert not first.is_visible()
+   fold.click();assert first.is_visible()
+   first.focus();first.press('Enter')
+   assert first.get_attribute('aria-expanded')=='false'
    t.get_by_role('button',name='Open',exact=True).click()
    assert t.locator('#positions .order').count()==2
    assert t.evaluate('document.documentElement.scrollWidth')<=w
@@ -89,6 +102,8 @@ with sync_playwright() as p:
     state['snapshot']['book']['pnl']=20
     t.reload();t.locator('#channels button').nth(4).wait_for()
     t.locator('#positions .order').nth(4).wait_for()
+    assert t.locator('#positions .order .neg').inner_text()=='-160.00'
+    assert t.locator('#positions .order').first.locator('td').last.inner_text()=='—'
     assert t.locator('#channels button').count()==5
     assert t.locator('.links').first.locator('.flow').count()==5
     assert '₹-91.06' in t.locator('#ticker').inner_text(),t.locator('#ticker').inner_text()
@@ -98,7 +113,18 @@ with sync_playwright() as p:
     assert 'RELIANCE' not in t.locator('#positions').inner_text()
     t.locator('#filters').get_by_text('Trailing',exact=True).click()
     assert t.locator('#positions .order').count()==1
+    t.locator('#positions .tradeButton').first.click()
     assert '×10' in t.locator('#positions').inner_text()
+    assert t.locator('#positions').evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+    trade=dict(key='RELIANCE',name='RELIANCE',t=ts-2000,closed=ts,entry=101,avg=99,size=3,fees=1,net=-7,reason='Stop',strategy='Breakout',initialStop=99,stop=99,target=105)
+    labbook=dict(id='B',open=[],queue=[],recent=[trade],trades=[dict(trade,t=ts-j-2000) for j in range(6)],count=6,net=-42,marked=-42,fees=6,free=499958,wins=0,closed=6,drawdown=42,events=[])
+    state['lab']=dict(segments=[dict(segment='Equity',date=state['today'],last=ts,history=[],books=[labbook],samples=6)])
+    t.reload();t.locator('#bookFilter').select_option('B')
+    assert t.locator('#positions .order').count()==6
+    assert t.locator('#positions .order .neg').first.inner_text()=='-7.00'
+    t.locator('#positions .tradeButton').first.click()
+    assert 'Book B' in t.locator('#positions').inner_text()
+    state.pop('lab')
     assert t.evaluate('document.documentElement.scrollWidth')<=w
     state.update(day='2026-12-21');state['snapshot']['book']['open']=[]
     t.reload();t.locator('#positions .order').first.wait_for()

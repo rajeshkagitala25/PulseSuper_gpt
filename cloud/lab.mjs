@@ -113,7 +113,7 @@ function bookView(b,now){
  return {id:b.id,count:b.count,net:b.net,marked:markBook(b),free:paise(cash(b)),fees:b.fees,
   wins:b.wins,closed:b.log.length,drawdown:b.drawdown,lock:b.lock,reasons:b.reasons,
   open:b.open.map(o=>({...o,stale:now-o.time>5000,...result(o,o.bid)})),
-  queue:b.queue,events:b.events.slice(0,8),recent:b.log.slice(-5)}
+  queue:b.queue,events:b.events.slice(0,8),recent:b.log.slice(-5),trades:b.log}
 }
 export class DecisionLab{
  constructor(sql){
@@ -221,7 +221,8 @@ export class DecisionLab{
     if(net>0)b.wins++
     b.open.splice(b.open.indexOf(o),1)
     b.cool[q.key]=q.t+180000
-    b.log.push({key:o.key,strategy:o.strategy,t:o.t,closed:q.t,reason:o.exit,size:o.size,entry:o.entry,
+    b.log.push({key:o.key,name:o.name,created:o.created,trigger:o.trigger,mult:o.mult,stop:o.stop,
+     initialStop:o.initialStop,target:o.target,rank:o.rank,strategy:o.strategy,t:o.t,closed:q.t,reason:o.exit,size:o.size,entry:o.entry,
      avg:o.sold/o.size/o.mult,fees,net,late})
     if(b.id==='B')recordOutcome(s,o,q.t,net)
     limit()
@@ -252,7 +253,7 @@ export class DecisionLab{
     if(ready&&(!Number.isFinite(p)||p<(b.id==='C'?.5:.55))){skip(q,'Model veto');continue}
     const rank=ready?(b.id==='C'?p:(p+f.rank)/2):f.rank
     const {entry,stop,target,plan}=q.signal
-    const proposal={...f,rank,p,version:model?.version,trigger:entry,stop,target,favourable:plan.favourable,
+    const proposal={...f,rank,p,version:model?.version,trigger:entry,initialStop:stop,stop,target,favourable:plan.favourable,
      key:q.key,name:q.name,group:q.group,mult:q.mult,segment,created:q.t,until:q.t+15000}
     const planSize=sizeOrder(b,proposal,q,capped)
     if(typeof planSize==='string'){skip(q,planSize);continue}
