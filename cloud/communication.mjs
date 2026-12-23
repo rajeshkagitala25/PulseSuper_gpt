@@ -211,7 +211,7 @@ function queryDesk(d,text){
   return ['Desk status · '+istTime(now),
    'Equity · '+(sessionWindow(now)?d.status:'Outside session')+' · '+(eq?.open.length||0)+' open'+(eq?.userStop&&d.engine?' · stopped':''),
    'MCX · '+(d.mcx?.active?'listener enabled':'disabled')+' · '+(mcx?.open.length||0)+' open',
-   'Paper limits '+(d.capped?'capped':'unlimited')+' · max 2 positions per book'].join('\n')
+   'Paper limits '+(d.capped?'capped':'unlimited')+' · max 2 control positions, 4 per challenger'].join('\n')
  }
  if(cmd==='health'){
   const check=sql.exec("SELECT detail FROM audit WHERE id=?",'preflight/'+day(now)).toArray()[0]

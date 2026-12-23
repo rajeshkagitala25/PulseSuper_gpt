@@ -64,6 +64,7 @@ export class PaperDesk{
   this.capped=ctx.storage.sql.exec("SELECT value FROM controls WHERE name='limits'").toArray()[0]?.value==='capped'
   guarded(this,()=>auditInit(this))
   initMcx(this)
+  try{this.lab=new DecisionLab(ctx.storage.sql)}catch{this.labFault='Cannot restore paper challenger ledgers'}
   this.applyLimits(this.capped)
   this.status='Waiting for scheduled session'
  }
@@ -134,7 +135,12 @@ export class PaperDesk{
     for(const [i,b] of this.engine.bars)Object.assign(state.snapshot.rows[i],{price:b.p,t:b.priceTime??this.engine.book.last[i]})
    }
    if(state.snapshot)delete state.snapshot.bars
-   return reply({...state,runner:this.status,mcx:mcxState(this)})
+   const mcx=mcxState(this)
+   const lab=labRun(this,l=>l.view().map(s=>{
+    const a=s.segment==='MCX'?mcx?.book:state.snapshot?.book
+    return {...s,control:a&&s.date===(s.segment==='MCX'?a.day:state.day)?labControl(s.segment,a):null}
+   }))
+   return reply({...state,runner:this.status,mcx,lab:{fault:this.labFault,segments:lab}})
   }
   const headers=new Headers(req.headers)
   headers.set('oai-authenticated-user-id','owner')
@@ -144,7 +150,10 @@ export class PaperDesk{
    const {controls}=await this.api('/state')
    if(control)audit(this,'System','Control',{reason:control.name+' '+control.value,agent:'Owner'})
    this.applyLimits(controls.limits==='capped')
-   if(this.engine&&controls.stop===day(Date.now()))this.engine.book.userStop=this.engine.book.halt=true
+   if(controls.stop===day(Date.now())){
+    if(this.engine)this.engine.book.userStop=this.engine.book.halt=true
+    labRun(this,l=>l.pause('Equity','Owner stop',Date.now()))
+   }
   }
   return result
  }
@@ -165,19 +174,35 @@ export class PaperDesk{
    const ticks=wire.decode(new Uint8Array(event.data))
    meter.record(ticks)
    engine.blocked=Date.now()-ok>25000
+   const reviews=new Map()
    engine.frame(ticks,e=>{
+    if(e.reviewSignal)reviews.set(e.i,e.reviewSignal)
+
     if(e&&(e.signal||e.transitions.length||book.sequence!==this.lastEvent))guarded(this,()=>{
      const missed=book.sequence-this.lastEvent>e.transitions.length
      equityEvents(this,missed?{...e,transitions:book.events.filter(x=>x.seq>this.lastEvent).reverse()}:e)
     })
     observe(state,e,model)
    })
+   const now=Date.now()
+   const rows=ticks.filter(([i,p,t,bid,ask,v,aq,bq])=>i>=3&&positive(p)&&positive(bid)&&positive(bq)&&!(ask>0&&ask<bid)&&Math.abs(now-t)<=5000)
+    .map(([i,p,t,bid,ask,volume,askQty,bidQty])=>({key:names[i],name:names[i],t,bid,ask,bidQty,askQty,mult:1,
+     exitOnly:!(positive(askQty)&&positive(ask)&&Number.isFinite(volume)&&volume>=0),
+     group:[4,5,9,12,14].includes(i)?'Banks':[6,7].includes(i)?'IT':[13,15].includes(i)?'Index':names[i],
+     a:bars.get(i)?.a,signal:reviews.get(i)}))
+   this.depthBySymbol??={}
+   for(const q of rows)if(!q.exitOnly&&q.t>(this.depthBySymbol[q.key]||0)){
+    this.depthBySymbol[q.key]=q.t
+    this.lastDepth=Math.max(this.lastDepth||0,q.t)
+   }
+   labRun(this,l=>l.frame('Equity',rows,{capped:this.capped,blocked:engine.blocked||book.manual||book.open.some(o=>o.carried),stop:book.userStop},now))
    publishQuotes(this,ticks)
   }
   this.finish=()=>learn(day(Date.now()+86400000))
  }
  async wake(){
   if(this.busy)return this.busy
+  labRun(this,l=>l.clock(Date.now()))
   this.busy=Promise.allSettled([this.run(),maintainMcx(this)]).then(async results=>{
    heartbeat(this)
    if(this.mcx?.active)await scheduleMcx(this,15000)
@@ -187,6 +212,7 @@ export class PaperDesk{
  }
  alarm(){return this.wake()}
  disconnect(){
+  labRun(this,l=>l.disconnect('Equity'))
   const old=this.ws;this.ws=null
   try{old?.close()}catch{}
  }
@@ -204,7 +230,9 @@ export class PaperDesk{
     this.disconnect();this.engine=null;await this.init(date)
    }else await this.save()
    const local=new Date(now+19800000),minute=local.getUTCHours()*60+local.getUTCMinutes()
-   const stalled=minute>=556&&minute<930&&now-Math.max(this.connectedAt||0,this.meter.last||0)>60000
+   const held=this.engine.book.open.map(o=>names[o.i]).concat(this.lab?.states.Equity?.books.flatMap(b=>b.open.map(o=>o.key))||[])
+   const silent=held.some(key=>now-Math.max(this.connectedAt||0,this.depthBySymbol?.[key]||0)>60000)
+   const stalled=minute>=556&&(silent||now-Math.max(this.connectedAt||0,this.lastDepth||0)>60000)
    if(this.ws&&(now-this.lastFrame>60000||stalled))this.disconnect()
    if(!this.ws){
     this.status='Connecting to Upstox'
@@ -216,7 +244,7 @@ export class PaperDesk{
      try{this.receive(e)}catch{this.disconnect();this.status='V3 decode error'}
     })
     for(const event of ['close','error'])ws.addEventListener(event,()=>{
-     if(this.ws===ws){this.ws=null;this.status='Disconnected · retry scheduled';heartbeat(this)}
+     if(this.ws===ws){labRun(this,l=>l.disconnect('Equity'));this.ws=null;this.status='Disconnected · retry scheduled';heartbeat(this)}
     })
     subscribe(ws)
    }
@@ -242,7 +270,7 @@ export default {
   if(password.length<24)return invalid('DASHBOARD_PASSWORD is too short.')
   const digest=s=>crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))
   const actual=await digest(req.headers.get('authorization')||''),expected=await digest('Basic '+btoa('owner:'+password))
-  if(!crypto.subtle.timingSafeEqual(actual,expected))return new Response('Authentication required',{status:401,headers:{'x-pulsesuper-build':'desk-8','www-authenticate':'Basic realm="PulseSuper"','cache-control':'no-store'}})
+  if(!crypto.subtle.timingSafeEqual(actual,expected))return new Response('Authentication required',{status:401,headers:{'x-pulsesuper-build':'desk-9-lab','www-authenticate':'Basic realm="PulseSuper"','cache-control':'no-store'}})
   if(new URL(req.url).pathname==='/wake')return reply({},404)
   const headers=new Headers(req.headers);headers.delete('authorization')
   headers.set('x-pulse-bindings',slackPresence(env))

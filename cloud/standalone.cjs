@@ -5,7 +5,8 @@ function wrap(path){return '(()=>{const module={exports:{}};'+read(path)+';retur
 const html=read('cloud/mobile.html').replace(/<section id=setup>.*?<\/section>/s,
  '<section id=setup><h2>Upstox V3 · Cloud runner</h2><p id=cloudStatus>Checking worker…</p><button id=verify>Verify broker</button><p id=verification role=status></p></section>')
  .replace('<p id=latency>', '<p id=screenFeed>Connecting quote stream…</p><p id=latency>')
- .replace('function draw(){','function draw(){queuePaint();')
+ .replace('<section id=tracker>',()=>read('cloud/lab.html')+'<section id=tracker>')
+ .replace('function draw(){',()=>read('cloud/lab-ui.js')+'\nfunction draw(){queuePaint();drawLab(data?.lab);')
  .replace('<div data-view=Settings hidden>',()=>'<div data-view=Settings hidden>'+read('cloud/audit.html'))
  .replace('<div data-view=Markets',()=>read('cloud/mcx.html')+'<div data-view=Markets')
  .replace("'Markets','Model'","'Markets','MCX','Model'")
@@ -34,6 +35,7 @@ ${read('cloud/mcx-paper.mjs')}
 ${read('cloud/mcx.mjs')}
 ${read('cloud/communication.mjs')}
 ${read('cloud/dashboard-feed.mjs')}
+${read('cloud/lab.mjs')}
 ${read('cloud/always.mjs').replace('// LEARN',section('async function history','async function session')).replace('// SESSION',init)}
 `
 fs.mkdirSync('standalone',{recursive:true})

@@ -82,7 +82,8 @@ function consume([i,p,t,bid,ask,volume,askSize,bidSize],now=Date.now()){
   signal.action=existing?'Manage position':book.manual?'Manual review':book.halt?'Locked':locked?'Paused':book.queue.some(x=>x.i===i)?'Armed':veto?'Veto':signal.eligible?'Risk limit':'Wait'
  }
  const transitions=book.events.filter(e=>e.seq>seq).reverse()
- return {i,p,t,bid,ask,volume,signal,book,transitions}
+ const reviewSignal=signal||(closed&&i>=3&&b.a.length>=31?evaluate(i,b,t,bid,ask):null)
+ return {i,p,t,bid,ask,volume,signal,reviewSignal,book,transitions}
 }
 // Dispatch a single timestamped broker frame. Each symbol advances independently.
 // Keep account mutations atomic and apply exits before considering new entries.

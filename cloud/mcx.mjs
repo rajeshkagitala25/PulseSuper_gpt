@@ -61,6 +61,7 @@ function mcxState(desk){
 function retryMcx(desk,m,reason){
  if(desk.mcx!==m||!m.active)return
  cancelPending(desk,m.book.armed,'Feed disconnected')
+ labRun(desk,l=>l.disconnect('MCX'))
  dropMcx(m,reason)
  heartbeat(desk)
  m.attempts=(m.attempts||0)+1
@@ -80,6 +81,10 @@ async function maintainMcx(desk){
    for(const r of m.rows){delete r.min;r.count=0}
   }else for(const o of m.book.open)o.exitReason='Previous session'
  }
+ if(labMinute(now)>=1370){
+  m.book.armed=[]
+  for(const o of m.book.open)o.exitReason??='Time exit'
+ }
  const next=contractsFor(mcxCatalog,now)
  if(next.map(r=>r.key).join()!==m.rows.map(r=>r.key).join()){
   cancelPending(desk,m.book.armed,'Rolling contracts')
@@ -87,7 +92,7 @@ async function maintainMcx(desk){
   m.rows=next.map(r=>m.rows.find(old=>old.key===r.key)||r)
  }
  if(!m.rows.length){m.status='Refresh the MCX instrument calendar';saveMcx(desk);return}
- if(m.ws&&now-m.lastFrame>90000&&mcxHours(now))return retryMcx(desk,m,'No frames for 90 seconds')
+ if(m.ws&&now-Math.max(m.connectedAt||0,m.lastQuote||0)>90000&&mcxHours(now))return retryMcx(desk,m,'No executable quotes for 90 seconds')
  if(m.ws||m.retry>now){saveMcx(desk);return}
  m.connecting=true;m.status='Connecting to Upstox'
  try{
@@ -100,14 +105,19 @@ async function maintainMcx(desk){
    if(typeof event.data==='string')return failed('Broker sent a text response')
    const t=Date.now()
    m.lastFrame=t
-   if(t-m.connectedAt>30000)m.attempts=0
+   
    if(m.book.day!==day(t)&&!m.book.open.length)return
    try{
     m.book.capped=desk.capped
     const held=new Set(m.book.open.map(o=>o.key)),updates=[]
-    mcxUpdate(m.rows,new Uint8Array(event.data),t,(r,q,frame)=>updates.push([r,q,frame]))
+    mcxUpdate(m.rows,new Uint8Array(event.data),t,(r,q,frame)=>updates.push([r,q,frame,r.min===Math.floor(frame/60000)-1]))
     updates.sort(([a],[b])=>Number(held.has(b.key))-Number(held.has(a.key)))
     for(const update of updates)observeCommodity(desk,...update)
+    if(updates.some(([,q])=>positive(q.bid)&&positive(q.bidQty))){
+     m.lastQuote=t
+     if(t-m.connectedAt>30000)m.attempts=0
+    }
+    labRun(desk,l=>l.frame('MCX',mcxLabRows(updates),{capped:desk.capped},t))
     publishQuotes(desk,m.rows,true)
    }catch{return failed('MCX processing error')}
   })
@@ -128,6 +138,7 @@ async function setMcx(desk,active){
  if(old?.active===active){if(active)await scheduleMcx(desk,1000);return}
  if(old){cancelPending(desk,old.book.armed,'Disabled');old.active=false;dropMcx(old,'Disabled')}
  const m=desk.mcx={active,rows:old?.rows||contractsFor(mcxCatalog,now),book:old?.book||newPaper(now),attempts:0,status:active?'Starting':'Disabled'}
+ if(!active)labRun(desk,l=>l.pause('MCX','Disabled · close on resume',now))
  if(!active)for(const o of m.book.open)o.exitReason='Disabled · close on resume'
  saveMcx(desk)
  if(active)await maintainMcx(desk)

@@ -58,7 +58,7 @@ function observe(state,e,shadow){
  const {i,t,signal:s,bid,ask}=e
  for(const v of e.transitions||[])state.decisions.push([v.t,v.i,v.action,v.reason,null,v.entry,v.stop,v.target,v.id])
  if(i<3)return
- if(e.exitOnly){
+ if(e.exitOnly&&(!state.pending[i]?.fill||Math.floor(t/60000+330)%1440<930)){
   if(state.pending[i]){delete state.pending[i];state.dropped++}
   return
  }
