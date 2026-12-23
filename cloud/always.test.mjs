@@ -246,3 +246,22 @@ test('Display stream coalesces fresh prices only, isolates broken clients and om
  assert.deepEqual(frames,[[[0,104,now],[2,102,now],[3,99,now],['MCX_FO|1',55,now]]])
  assert.equal(desk.viewers.size,1);assert.equal(desk.engine.book.count,0)
 })
+
+test('Authenticated dashboard matches advertised version even with an older desk object',async t=>{
+ crypto.subtle.timingSafeEqual=(a,b)=>Buffer.from(a).equals(Buffer.from(b)); t.after(()=>delete crypto.subtle.timingSafeEqual)
+ const env={DASHBOARD_PASSWORD:'x'.repeat(32)}
+ const authorization='Basic '+btoa('owner:'+env.DASHBOARD_PASSWORD)
+ const url='https://desk.test/?v=11'
+ const build=(await entry.fetch(new Request(url),env)).headers.get('x-pulsesuper-build')
+ const page=await entry.fetch(new Request(url,{headers:{authorization}}),env)
+ assert.equal(page.headers.get('cache-control'),'no-store')
+ assert.equal(page.headers.get('x-pulsesuper-build'),build)
+ assert.match(page.headers.get('content-security-policy'),/frame-ancestors 'none'/)
+ const body=await page.text()
+ assert.ok(body.includes('id=uiBuild data-build="'+build+'">v13'))
+ assert.ok(body.includes('NATURALGAS FUT 28 DEC 26'))
+ env.DESK={idFromName:()=>1,get:()=>({fetch:()=>Response.json({build:'old'})})}
+ const state=await entry.fetch(new Request('https://desk.test/state',{headers:{authorization}}),env)
+ assert.equal(state.headers.get('x-pulsesuper-build'),build)
+ assert.equal((await state.json()).build,'old')
+})

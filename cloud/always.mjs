@@ -140,7 +140,7 @@ export class PaperDesk{
     const a=s.segment==='MCX'?mcx?.book:state.snapshot?.book
     return {...s,control:a&&s.date===(s.segment==='MCX'?a.day:state.day)?labControl(s.segment,a):null}
    }))
-   return reply({...state,build:'desk-12-contracts',runner:this.status,mcx,lab:{fault:this.labFault,segments:lab}})
+   return reply({...state,build:dashboardBuild,runner:this.status,mcx,lab:{fault:this.labFault,segments:lab}})
   }
   const headers=new Headers(req.headers)
   headers.set('oai-authenticated-user-id','owner')
@@ -255,6 +255,7 @@ export class PaperDesk{
   }
  }
 }
+const dashboardBuild=html.match(/id=uiBuild data-build="([a-z0-9-]+)"/)[1]
 function stub(env){return env.DESK.get(env.DESK.idFromName('owner'))}
 export default {
  async fetch(req,env){
@@ -270,11 +271,22 @@ export default {
   if(password.length<24)return invalid('DASHBOARD_PASSWORD is too short.')
   const digest=s=>crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))
   const actual=await digest(req.headers.get('authorization')||''),expected=await digest('Basic '+btoa('owner:'+password))
-  if(!crypto.subtle.timingSafeEqual(actual,expected))return new Response('Authentication required',{status:401,headers:{'x-pulsesuper-build':'desk-12-contracts','www-authenticate':'Basic realm="PulseSuper"','cache-control':'no-store'}})
-  if(new URL(req.url).pathname==='/wake')return reply({},404)
+  if(!crypto.subtle.timingSafeEqual(actual,expected))return new Response('Authentication required',{status:401,headers:{'x-pulsesuper-build':dashboardBuild,'www-authenticate':'Basic realm="PulseSuper"','cache-control':'no-store'}})
+  const path=new URL(req.url).pathname
+  // Serve the bundled UI after owner authentication, independent of the running trading object.
+  if(path==='/'&&req.method==='GET'){
+   const page=await backend.fetch(new Request(req.url),{})
+   page.headers.set('x-pulsesuper-build',dashboardBuild)
+   return page
+  }
+  if(path==='/wake')return reply({},404)
   const headers=new Headers(req.headers);headers.delete('authorization')
   headers.set('x-pulse-bindings',slackPresence(env))
-  return stub(env).fetch(new Request(req,{headers}))
+  const response=await stub(env).fetch(new Request(req,{headers}))
+  if(path!=='/state')return response
+  const state=new Response(response.body,response)
+  state.headers.set('x-pulsesuper-build',dashboardBuild)
+  return state
  },
  async scheduled(event,env,ctx){ctx.waitUntil(stub(env).fetch('https://internal.invalid/wake'+(event.cron==='20 3 * * 1-5'?'?preflight':'')).then(r=>r.text()))}
 }

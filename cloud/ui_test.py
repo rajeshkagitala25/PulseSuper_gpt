@@ -9,7 +9,7 @@ with sync_playwright() as p:
    errors=[];t.on('pageerror',lambda e:errors.append(str(e)))
    state={'today':'2026-12-22','controls':{},'snapshot':None,'model':None,'active':None,'runner':'Offline','mcx':{'active':False,'now':1,'rows':[]}}
    def handle(r):
-    if r.request.url.endswith('/'):r.fulfill(body=html,content_type='text/html')
+    if r.request.url.endswith('/') or '/?ui=' in r.request.url:r.fulfill(body=html,content_type='text/html')
     elif '/audit?' in r.request.url:r.fulfill(json={'alerts':False,'commands':False,'rows':[{'delivery':'local','summary':'MCX · Closed'}]})
     elif r.request.url.endswith('/control'):
      change=r.request.post_data_json
@@ -105,7 +105,7 @@ with sync_playwright() as p:
     assert t.locator('#positions .order .neg').inner_text()=='-160.00'
     assert t.locator('#positions .order').first.locator('td').last.inner_text()=='—'
     assert t.locator('[data-view=Orchestrator] > section').first.get_attribute('id')=='tracker'
-    assert t.locator('#uiBuild').inner_text()=='v12'
+    assert t.locator('#uiBuild').inner_text()=='v13'
     assert t.locator('#mcxBook .order,#labBooks .order').count()==0
     t.get_by_role('button',name='MCX',exact=True).click()
     assert t.locator('#mcxPositions tr.order').count()==3
@@ -159,5 +159,12 @@ with sync_playwright() as p:
     assert '1/1' not in t.locator('#accuracy').inner_text()
     assert '0/1' in t.locator('#accuracy').text_content()
     assert t.evaluate('document.documentElement.scrollWidth')<=w
+    state['build']='desk-next'
+    t.evaluate('void refresh()')
+    t.wait_for_url('**/?ui=desk-next')
+    t.locator('#updatePage').wait_for()
+    state['build']='desk-13-sync'
+    t.evaluate('refresh()')
+    assert t.locator('#updatePage').is_hidden()
    assert not errors,errors
    t.close()

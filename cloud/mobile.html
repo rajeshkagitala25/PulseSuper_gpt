@@ -132,11 +132,12 @@ button,select{font-weight:550;font-size:13px}
 </style>
 <header><div class=shell><div class=brand><svg viewBox="0 0 34 34" aria-hidden=true><rect width="34" height="34" rx="10" fill="#2364e7"/><path d="M4 18H10L14 8L19 26L23 15L26 18H30" stroke="white" fill="none" stroke-width="2.4" stroke-linejoin="round"/></svg>PulseSuper</div><nav id=tabs aria-label="Workspace"></nav><span class=badge>Paper only</span></div></header>
 <main>
+<button id=updatePage hidden>Update dashboard</button>
 <div class=bar><span id=health role=status>Checking session…</span><div class=row><button id=launch>Feed settings</button><button id=stop disabled>Stop entries</button></div></div>
 <section class=ticker id=ticker></section>
 <p id=latency>Upstox V3 · Waiting for market data</p>
 <div data-view=Orchestrator>
-<section id=tracker><div class=row><h2>Execution tracker</h2><small id=uiBuild>v12</small><select id=bookFilter aria-label="Paper book" hidden><option value="">All books</option><option value=A>A · Control</option><option value=B>B · Adaptive</option><option value=C>C · Statistical</option><option value=D>D · Hybrid</option></select></div><button id=updatePage hidden>Update dashboard</button><p class=mandate>Long only · Stocks &amp; ETFs<span id=futureScope hidden> · MCX futures</span> · Indices for reference · Options off</p><div class=tags id=filters></div><div class=neg role=status id=feedGap></div><div class=note id=scope></div><div id=positions class=tradeGrid role=region aria-label="Trades by instrument" tabindex=0>
+<section id=tracker><div class=row><h2>Execution tracker</h2><small id=uiBuild data-build="desk-13-sync">v13</small><select id=bookFilter aria-label="Paper book" hidden><option value="">All books</option><option value=A>A · Control</option><option value=B>B · Adaptive</option><option value=C>C · Statistical</option><option value=D>D · Hybrid</option></select></div><p class=mandate>Long only · Stocks &amp; ETFs<span id=futureScope hidden> · MCX futures</span> · Indices for reference · Options off</p><div class=tags id=filters></div><div class=neg role=status id=feedGap></div><div class=note id=scope></div><div id=positions class=tradeGrid role=region aria-label="Trades by instrument" tabindex=0>
 <table aria-label="Execution tracker"><thead><tr><th scope=col>Instrument</th><th scope=col>Entry</th><th scope=col>Stop loss</th><th scope=col>Target</th><th scope=col><span class=fullLabel>Current / exit</span><span class=shortLabel>Now/exit</span></th><th scope=col>Net ₹</th></tr></thead><tbody id=tradeRows></tbody></table></div></section>
 <section class=hero><div class=row><h1>Parallel orchestrator</h1><span class=tag id=guard>Waiting for feed</span></div>
 <div class=network><div class=stack id=channels></div><svg class=links aria-hidden=true></svg><div class=core><canvas width=540 height=540 aria-hidden=true id=orb></canvas><div><span class=cap>Lead agent</span><strong id=stage>Standby</strong><small id=scan>0 / 16 fresh</small></div></div><svg class="links flip" aria-hidden=true></svg><div class=stack id=pipeline></div></div></section>
@@ -241,7 +242,26 @@ function node(root,i,title,info,click,active){
  const d=child(n,'div','');child(d,'strong',title);child(d,'small',info);n.onclick=click
 }
 const expandedOrders=new Set()
-$('updatePage').onclick=()=>location.reload()
+function loadDashboard(build){
+ const u=new URL(location.href)
+ u.searchParams.set('ui',build)
+ location.replace(u.href)
+}
+function checkDashboard(build){
+ const current=$('uiBuild').dataset.build
+ const update=$('updatePage')
+ update.hidden=!build||build===current
+ if(update.hidden)return
+ update.onclick=()=>loadDashboard(build)
+ if(document.hidden||document.activeElement?.matches('input,textarea,select,[contenteditable]'))return
+ if(new URL(location.href).searchParams.get('ui')===build)return
+ try{
+  const key='pulse.lastUpgrade'
+  if(Date.now()-Number(sessionStorage.getItem(key))<60000)return
+  sessionStorage.setItem(key,String(Date.now()))
+ }catch{return}
+ loadDashboard(build)
+}
 $('bookFilter').onchange=()=>draw()
 for(const section of document.querySelectorAll('[data-view] section')){
  const h=section.querySelector('h1,h2')
@@ -490,7 +510,7 @@ function displayBoard(s,live){
 }
 
 function draw(){
- $('updatePage').hidden=!data.build||data.build==='desk-12-contracts'
+
  const {snapshot:s,updated,model:m,controls:c,today,day}=data
  renderLimits(c.limits==='capped')
  const age=Date.now()-updated,online=s&&age<20000&&today===day
@@ -523,7 +543,7 @@ function draw(){
  $('chart').innerHTML=a.length>1?'<svg viewBox="0 0 400 140" preserveAspectRatio="none"><polyline fill="none" stroke="#50ebbe" stroke-width="2" points="'+a.map((v,i)=>[400*i/(a.length-1),130-120*(v-lo)/(hi-lo||1)].join(',')).join(' ')+'"/></svg>':''
  put('reason',r.signal?'Last evaluation · '+r.signal.action+' · '+r.signal.reason+' · Ref '+fmt(r.signal.entry)+' / Stop '+fmt(r.signal.stop)+' / Target '+fmt(r.signal.target):a.length+' / 30 closed minutes')
 }
-async function refresh(){try{const r=await fetch('/state',{cache:'no-store'});if(!r.ok)throw Error();data=await r.json();draw()}catch{put('health','Disconnected · values stale')}}
+async function refresh(){try{const r=await fetch('/state',{cache:'no-store'});if(!r.ok)throw Error();data=await r.json();checkDashboard(r.headers.get('x-pulsesuper-build')||data.build);draw()}catch{put('health','Disconnected · values stale')}}
 async function control(name,value){try{const r=await fetch('/control',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,value})});if(!r.ok)throw Error();await refresh()}catch{alert('Change unconfirmed. Refresh before retrying.')}}
 $('pick').onchange=draw;$('stop').onclick=()=>control('stop',data.today);$('approve').onclick=()=>control('active',data.model.version);$('rollback').onclick=()=>control('active','rules')
 data={today:'pending',controls:{},snapshot:null}
