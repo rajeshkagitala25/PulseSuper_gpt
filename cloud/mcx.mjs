@@ -111,8 +111,8 @@ async function maintainMcx(desk){
  if(m.ws||m.retry>now){saveMcx(desk);return}
  m.connecting=true;m.status='Connecting to Upstox'
  try{
-  const ws=await openSocket(desk.env.UPSTOX_ANALYTICS_TOKEN)
-  if(!m.active||desk.mcx!==m){ws.accept();ws.close();return}
+  const ws=await feedChannel(desk)
+  if(!m.active||desk.mcx!==m){ws.close();return}
   m.ws=ws;m.lastFrame=Date.now();m.retry=0
   const failed=reason=>{if(m.ws===ws)return retryMcx(desk,m,reason)}
   ws.addEventListener('message',event=>{
@@ -139,7 +139,7 @@ async function maintainMcx(desk){
   ws.addEventListener('close',e=>failed('Socket closed '+(e.code||'')))
   ws.addEventListener('error',()=>failed('Socket error'))
   m.connectedAt=Date.now()
-  subscribe(ws,m.rows.map(r=>r.key),'full')
+  ws.start(m.rows.map(r=>r.key))
   if(m.ws===ws)m.status='Listening'
  }catch(e){await retryMcx(desk,m,safeFailure(e))}
  finally{m.connecting=false}

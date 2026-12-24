@@ -25,11 +25,15 @@ async function brokerFetch(stage,url,headers){
   throw new FeedFailure(stage+(['AbortError','TimeoutError'].includes(e?.name)?' timed out.':' network request failed.'))
  }
 }
-async function openSocket(raw,verifyOnly=false){
+function feedToken(raw){
  const token=typeof raw==='string'?raw.trim().replace(/^Bearer\s+/i,'').trim():''
  if(!token)throw new FeedFailure('Missing UPSTOX_ANALYTICS_TOKEN. Set it in Production runtime secrets.')
  if(!/^[!-~]+$/.test(token)||/["']/.test(token)||token.length>8192)
   throw new FeedFailure('Invalid token format. Paste the raw Analytics Token without quotes or embedded spaces.')
+ return token
+}
+async function openSocket(raw,verifyOnly=false){
+ const token=feedToken(raw)
  const auth=await brokerFetch('V3 authorisation','https://api.upstox.com/v3/feed/market-data-feed/authorize',{Authorization:'Bearer '+token,Accept:'application/json'})
  const json=await auth.json().catch(()=>null)
  if(!auth.ok||json?.status==='error'){
@@ -45,7 +49,11 @@ async function openSocket(raw,verifyOnly=false){
  if(verifyOnly)return
  url.protocol='https:'
  const res=await brokerFetch('V3 WebSocket upgrade',url.href,{Upgrade:'websocket'})
- if(!res.webSocket)throw new FeedFailure('Authorised. V3 WebSocket upgrade failed · HTTP '+res.status+'.')
+ if(!res.webSocket){
+  const code=res.headers?.get('content-type')?.includes('application/json')?(await res.json().catch(()=>null))?.errors?.[0]?.errorCode:null
+  const detail=typeof code==='string'&&/^UDAPI[0-9]{1,10}$/.test(code)?' · '+code:''
+  throw new FeedFailure('Authorised. V3 WebSocket upgrade failed · HTTP '+res.status+detail+'.'+(res.status===403?' Check other V3 sessions or ask Upstox about feed access.':''))
+ }
  return res.webSocket
 }
 function subscribe(ws,instrumentKeys=wire.keys,mode='full'){
@@ -56,6 +64,74 @@ function subscribe(ws,instrumentKeys=wire.keys,mode='full'){
  try{
   ws.send(new TextEncoder().encode(JSON.stringify({guid:crypto.randomUUID(),method:'sub',data:{mode,instrumentKeys}})))
  }catch{throw new FeedFailure('V3 connected. Could not send the subscription.')}
+}
+// One underlying socket. Each segment retains its own keys, lifecycle and decoder.
+async function feedChannel(desk){
+ if(!desk.upstream){
+  const pending=openSocket(desk.env.UPSTOX_ANALYTICS_TOKEN).then(ws=>{
+   const clients=new Set()
+   const end=e=>{
+    if(desk.upstream===pending)desk.upstream=null
+    for(const ch of [...clients])ch.terminate(e)
+    try{ws.close()}catch{}
+   }
+   try{
+    ws.binaryType='arraybuffer';ws.accept()
+    ws.addEventListener('close',end)
+    ws.addEventListener('error',end)
+    ws.addEventListener('message',e=>{
+     for(const ch of clients)ch.message?.(e)
+    })
+   }catch{end();throw new FeedFailure('Worker could not accept the V3 socket.')}
+   return {clients,ws,end}
+  }).catch(e=>{if(desk.upstream===pending)desk.upstream=null;throw e})
+  desk.upstream=pending
+ }
+ const pending=desk.upstream
+ const {ws,clients,end}=await pending
+ if(desk.upstream!==pending)throw new FeedFailure('V3 connection ended before subscription.')
+ let keys
+ const ch={
+  addEventListener(type,fn){if(type==='message')ch.message=fn;else if(type==='close')ch.closed=fn},
+  terminate(e){if(clients.delete(ch))ch.closed?.(e||{})},
+  start(list){
+   keys=list
+   try{ws.send(new TextEncoder().encode(JSON.stringify({guid:crypto.randomUUID(),method:'sub',data:{mode:'full',instrumentKeys:list}})))}
+   catch{end();throw new FeedFailure('V3 connected. Could not send the subscription.')}
+  },
+  close(){
+   if(!clients.delete(ch))return
+   if(!clients.size)return end()
+   if(keys)try{ws.send(new TextEncoder().encode(JSON.stringify({guid:crypto.randomUUID(),method:'unsub',data:{mode:'full',instrumentKeys:keys}})))}catch{end()}
+  }
+ }
+ clients.add(ch)
+ return ch
+}
+// Read-only snapshots are returned separately and never enter the decision engine.
+async function snapshots(desk,now,mcx){
+ const eq=sessionWindow(now)&&!desk.ws
+ const commodity=mcx?.active&&!mcx.connected&&mcxHours(now)
+ if(!eq&&!commodity)return null
+ const keys=[...(eq?wire.keys:[]),...(commodity?mcx.rows.map(r=>r.key):[])]
+ if(!keys.length)return null
+ if(desk.snapshotPending)return desk.snapshotPending
+ if(now<desk.snapshotRetry)return desk.backup
+ desk.snapshotRetry=now+10000
+ desk.snapshotPending=(async()=>{
+  try{
+   const r=await brokerFetch('Market quotes','https://api.upstox.com/v2/market-quote/quotes?instrument_key='+encodeURIComponent(keys.join(',')),{Authorization:'Bearer '+feedToken(desk.env.UPSTOX_ANALYTICS_TOKEN),Accept:'application/json'})
+   if(!r.ok){desk.snapshotRetry=now+60000;return {error:'Quote API HTTP '+r.status}}
+   const prices={}
+   for(const q of Object.values((await r.json()).data||{})){
+    const key=q?.instrument_token,t=Number(q?.timestamp)||Date.parse(q?.timestamp)
+    if(keys.includes(key)&&positive(q.last_price)&&Number.isSafeInteger(t)&&t>0&&t<=Date.now()+2000)
+     prices[key]={price:q.last_price,t}
+   }
+   return Object.keys(prices).length?{prices}:{error:'No timestamped backup quotes'}
+  }catch{return {error:'Backup quotes unavailable'}}
+ })()
+ try{return desk.backup=await desk.snapshotPending}finally{desk.snapshotPending=null}
 }
 export class PaperDesk{
  constructor(ctx,env){
@@ -79,9 +155,16 @@ export class PaperDesk{
  }
  async verifyBroker(){
    try{
-    if(this.ws){
+    if(this.ws||this.mcx?.ws){
+
      await openSocket(this.env.UPSTOX_ANALYTICS_TOKEN,true)
-     return reply({message:this.ws&&this.meter.last>Date.now()-5000?'Authorisation passed · recent V3 quotes received':'Authorisation passed · waiting for fresh V3 quotes.'})
+     return reply({message:Math.max(this.meter?.last||0,this.mcx?.lastQuote||0)>Date.now()-5000?'Authorisation passed · recent V3 quotes received':'Authorisation passed · waiting for fresh V3 quotes.'})
+    }
+    if(sessionWindow(Date.now())||this.mcx?.active){
+     if(this.mcx?.active)this.mcx.retry=0
+     await this.wake()
+     if(!this.ws&&!this.mcx?.ws)return reply({message:sessionWindow(Date.now())?this.status:this.mcx?.status},502)
+     return reply({message:'V3 reconnected · waiting for fresh quotes.'})
     }
     const ws=await openSocket(this.env.UPSTOX_ANALYTICS_TOKEN)
     try{subscribe(ws)}finally{try{ws.close()}catch{}}
@@ -140,7 +223,7 @@ export class PaperDesk{
     const a=s.segment==='MCX'?mcx?.book:state.snapshot?.book
     return {...s,control:a&&s.date===(s.segment==='MCX'?a.day:state.day)?labControl(s.segment,a):null}
    }))
-   return reply({...state,build:dashboardBuild,runner:this.status,mcx,lab:{fault:this.labFault,segments:lab}})
+   return reply({...state,backup:await snapshots(this,Date.now(),mcx),build:dashboardBuild,runner:this.status,mcx,lab:{fault:this.labFault,segments:lab}})
   }
   const headers=new Headers(req.headers)
   headers.set('oai-authenticated-user-id','owner')
@@ -236,7 +319,7 @@ export class PaperDesk{
    if(this.ws&&(now-this.lastFrame>60000||stalled))this.disconnect()
    if(!this.ws){
     this.status='Connecting to Upstox'
-    const ws=await openSocket(this.env.UPSTOX_ANALYTICS_TOKEN)
+    const ws=await feedChannel(this)
     this.ws=ws;this.connectedAt=this.lastFrame=Date.now()
     ws.addEventListener('message',e=>{
      if(this.ws!==ws||!sessionWindow(Date.now()))return
@@ -246,7 +329,7 @@ export class PaperDesk{
     for(const event of ['close','error'])ws.addEventListener(event,()=>{
      if(this.ws===ws){labRun(this,l=>l.disconnect('Equity'));this.ws=null;this.status='Disconnected · retry scheduled';heartbeat(this)}
     })
-    subscribe(ws)
+    ws.start(wire.keys)
    }
    this.status='V3 socket connected'
   }catch(e){

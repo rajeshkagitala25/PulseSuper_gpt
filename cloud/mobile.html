@@ -129,6 +129,7 @@ button,select{font-weight:550;font-size:13px}
  .ticker{row-gap:10px;padding:12px 0}
  .ticker strong{margin:3px 0 0}
 }
+#backupStatus{color:#884700;background:#fff4dc;border-radius:8px;padding:9px 14px;font-weight:600}
 </style>
 <header><div class=shell><div class=brand><svg viewBox="0 0 34 34" aria-hidden=true><rect width="34" height="34" rx="10" fill="#2364e7"/><path d="M4 18H10L14 8L19 26L23 15L26 18H30" stroke="white" fill="none" stroke-width="2.4" stroke-linejoin="round"/></svg>PulseSuper</div><nav id=tabs aria-label="Workspace"></nav><span class=badge>Paper only</span></div></header>
 <main>
@@ -137,10 +138,11 @@ button,select{font-weight:550;font-size:13px}
 <div data-view=Orchestrator><section class=hero><div class=row><h1>Parallel orchestrator</h1><span class=tag id=guard>Waiting for feed</span></div>
 <div class=network><div class=stack id=channels></div><svg class=links aria-hidden=true></svg><div class=core><canvas width=540 height=540 aria-hidden=true id=orb></canvas><div><span class=cap>Lead agent</span><strong id=stage>Standby</strong><small id=scan>0 / 16 fresh</small></div></div><svg class="links flip" aria-hidden=true></svg><div class=stack id=pipeline></div></div></section>
 </div>
+<p id=backupStatus role=status hidden></p>
 <section class=ticker id=ticker></section>
 <p id=latency>Upstox V3 · Waiting for market data</p>
 <div data-view=Orchestrator>
-<section id=tracker><div class=row><h2>Execution tracker</h2><small id=uiBuild data-build="desk-14-expiry">v14</small><select id=bookFilter aria-label="Paper book" hidden><option value="">All books</option><option value=A>A · Control</option><option value=B>B · Adaptive</option><option value=C>C · Statistical</option><option value=D>D · Hybrid</option></select></div><p class=mandate>Long only · Stocks &amp; ETFs<span id=futureScope hidden> · Current-month MCX futures</span> · Indices for reference · Options off</p><div class=tags id=filters></div><div class=neg role=status id=feedGap></div><div class=note id=scope></div><div id=positions class=tradeGrid role=region aria-label="Trades by instrument" tabindex=0>
+<section id=tracker><div class=row><h2>Execution tracker</h2><small id=uiBuild data-build="desk-15-feed">v15</small><select id=bookFilter aria-label="Paper book" hidden><option value="">All books</option><option value=A>A · Control</option><option value=B>B · Adaptive</option><option value=C>C · Statistical</option><option value=D>D · Hybrid</option></select></div><p class=mandate>Long only · Stocks &amp; ETFs<span id=futureScope hidden> · Current-month MCX futures</span> · Indices for reference · Options off</p><div class=tags id=filters></div><div class=neg role=status id=feedGap></div><div class=note id=scope></div><div id=positions class=tradeGrid role=region aria-label="Trades by instrument" tabindex=0>
 <table aria-label="Execution tracker"><thead><tr><th scope=col>Instrument</th><th scope=col>Entry</th><th scope=col>Stop loss</th><th scope=col>Target</th><th scope=col><span class=fullLabel>Current / exit</span><span class=shortLabel>Now/exit</span></th><th scope=col>Net ₹</th></tr></thead><tbody id=tradeRows></tbody></table></div></section>
 <div class=cols><section><div class=row><h2>Decision journal</h2><a id=journal href="/session" download="session.json" hidden>Equity session ↓</a></div><div id=decisions></div></section>
 <section><h2>Paper account</h2><p>Realised P&amp;L · today</p><div id=pnl class=amount>—</div><p id=summary>No session yet</p><div id=account></div></section></div></div>
@@ -330,7 +332,16 @@ function netRatio(o){
  const reward=o.target-o.entry-.0005*(o.target+o.entry)
  return risk>0&&Number.isFinite(reward)?reward/risk:null
 }
+function backupQuote(key,t){
+ const q=data?.backup?.prices?.[key]
+ return q&&q.t>(t||0)?q:null
+}
+function backupTime(q){
+ return (Date.now()-q.t>20000?'Stale · ':'')+'Snapshot · '+new Date(q.t).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',second:'2-digit'})+' IST'
+}
 function displayBoard(s,live){
+ $('backupStatus').hidden=!data.backup
+ if(data.backup)put('backupStatus','V3 feed interrupted · '+(data.backup.error||'Upstox snapshots for display only')+' · Paper fills require live depth.')
  const hasMCX=groups.length===5,mc=hasMCX?data.mcx:null,contracts=mc?.rows||[]
  const current=data.day===data.today,eq=current?s?.book:null,cm=mc?.book?.day===data.today?mc.book:null
  const rows=s?.rows||[],now=mc?.now||Date.now()
@@ -360,10 +371,10 @@ function displayBoard(s,live){
  $('futureScope').hidden=!hasMCX
  put('ticker','')
  for(let i=0;i<4;i++){
-  const r=rows[i],card=child($('ticker'),'div','')
+  const r=rows[i],backup=i<3&&backupQuote(equityKeys[i],r?.t),card=child($('ticker'),'div','')
   child(card,'small',i===3?'NET PAPER P&L':names[i]+' · Index','cap')
-  child(card,'strong',i===3?display(hasDay?profit:null):fmt(r?.price),i===3&&hasDay?(profit<0?'neg':'pos'):'')
-  child(card,'small',i===3?warning||open.length+' open · '+logsToday.length+' settled':fresh(r)?clock(r.t):r?.t?'Stale · '+clock(r.t):'No quotes')
+  child(card,'strong',i===3?display(hasDay?profit:null):fmt(backup?.price??r?.price),i===3&&hasDay?(profit<0?'neg':'pos'):'')
+  child(card,'small',i===3?warning||open.length+' open · '+logsToday.length+' settled':backup?backupTime(backup):fresh(r)?clock(r.t):r?.t?'Stale · '+clock(r.t):'No quotes')
  }
  put('guard',!count?mc?.active&&mc.connected?'Listening':'Offline':!ready?'Locked':hot?'Monitoring':'Warming up')
  put('stage',open.length?'Managing':q.length?'Armed':!count?'Standby':!ready?'Paused':hot?'Scanning':'Warm-up')
@@ -506,8 +517,9 @@ function displayBoard(s,live){
  put('watch','')
  names.forEach((n,i)=>{
   const r=rows[i],btn=child($('watch'),'button',n)
-  child(btn,'span',fmt(r?.price),fresh(r)?'pos':'')
-  child(btn,'small',instrument({i}).type)
+  const backup=backupQuote(equityKeys[i],r?.t)
+  child(btn,'span',fmt(backup?.price??r?.price),!backup&&fresh(r)?'pos':'')
+  child(btn,'small',backup?backupTime(backup):instrument({i}).type)
   btn.onclick=()=>{$('pick').value=i;draw()}
  })
  const r=rows[+$('pick').value]

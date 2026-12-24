@@ -60,6 +60,7 @@ test('configuration errors identify the fix and never echo secret values',async(
 })
 test('V3 check isolates secret, HTTP, origin, upgrade and subscription failures',async t=>{
  const env={},desk=new PaperDesk(context(),env),origin='https://desk.test'
+ t.mock.method(Date,'now',()=>Date.UTC(2026,11,22,14))
  let handler=()=>{throw Error('private-value')},calls=0
  t.mock.method(globalThis,'fetch',async (...args)=>{calls++;return handler(...args)})
  async function check(pattern,status=502){
@@ -258,7 +259,7 @@ test('Authenticated dashboard matches advertised version even with an older desk
  assert.equal(page.headers.get('x-pulsesuper-build'),build)
  assert.match(page.headers.get('content-security-policy'),/frame-ancestors 'none'/)
  const body=await page.text()
- assert.ok(body.includes('id=uiBuild data-build="'+build+'">v14'))
+ assert.ok(body.includes('id=uiBuild data-build="'+build+'">v15'))
  assert.ok(body.includes('NATURALGAS FUT 28 DEC 26'))
  env.DESK={idFromName:()=>1,get:()=>({fetch:()=>Response.json({build:'old'})})}
  const state=await entry.fetch(new Request('https://desk.test/state',{headers:{authorization}}),env)
@@ -292,4 +293,43 @@ test('IST expiry windows include shifted expiries, skip later weeks, and reset o
  }
  assert.ok(allowedExpiry('BANKNIFTY',later,now))
  assert.equal(allowedExpiry('BANKNIFTY',Date.UTC(2027,0,5),now),false)
+})
+test('Shared V3 stream recovers after 403, snapshots never enter trading or expose credentials',async t=>{
+ let now=Date.UTC(2026,11,23,5),deny=true,upgrades=0,quotes=0
+ t.mock.method(Date,'now',()=>now)
+ const desk=new PaperDesk(context(),{UPSTOX_ANALYTICS_TOKEN:'private-value'})
+ const sent=[],listeners={}
+ const state=async()=> (await desk.fetch(new Request('https://desk.test/state'))).json()
+ t.mock.method(globalThis,'fetch',async url=>{
+  if(url.includes('/market-quote/')){
+   quotes++
+   return Response.json({data:{a:{instrument_token:'NSE_INDEX|Nifty 50',timestamp:new Date(now).toISOString(),last_price:25000},b:{instrument_token:'unknown',timestamp:now,last_price:23}}})
+  }
+  if(url.includes('/authorize'))return Response.json({data:{authorized_redirect_uri:'wss://stream.upstox.com/signed-url'}})
+  upgrades++
+  if(deny)return Response.json({errors:[{errorCode:'UDAPI1234',message:'private-value'}]},{status:403})
+  return {webSocket:{accept(){},send(d){sent.push(JSON.parse(new TextDecoder().decode(d)))},close(){},addEventListener(k,f){listeners[k]=f}}}
+ })
+ await state();await desk.alarm()
+ const a=await state()
+ assert.match(a.runner,/403.*UDAPI1234/)
+ assert.match(a.mcx.status,/403/)
+ assert.doesNotMatch(JSON.stringify(a),/private-value|signed-url/)
+ assert.deepEqual(Object.keys(a.backup.prices),['NSE_INDEX|Nifty 50'])
+ assert.equal(desk.engine.bars.size,0)
+ assert.equal(desk.mcx.book.count,0)
+ assert.equal(quotes,1)
+ deny=false;now+=65000;upgrades=0
+ await desk.alarm()
+ assert.equal(upgrades,1)
+ assert.equal(sent.length,2)
+ assert.ok(desk.ws&&desk.mcx.ws)
+ assert.equal((await state()).backup,null)
+ await desk.verifyBroker()
+ assert.equal(upgrades,1)
+ desk.disconnect()
+ assert.equal(sent.at(-1).method,'unsub')
+ assert.ok(desk.mcx.ws)
+ listeners.close({code:1006})
+ assert.equal(desk.mcx.ws,null)
 })

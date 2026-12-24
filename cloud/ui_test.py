@@ -29,6 +29,14 @@ with sync_playwright() as p:
    if errors:raise Exception(errors)
    if kind.startswith('standalone'):
     t.wait_for_function("screenSocket?.readyState===1")
+    state['backup']={'prices':{'NSE_INDEX|Nifty 50':{'price':24500,'t':int(time.time()*1000)}}}
+    t.evaluate('refresh()')
+    assert '24,500' in t.locator('#ticker').inner_text()
+    assert 'Snapshot' in t.locator('#ticker').inner_text()
+    assert 'display only' in t.locator('#backupStatus').inner_text()
+    state.pop('backup')
+    t.evaluate('refresh()')
+    assert t.locator('#backupStatus').is_hidden()
     stamp=t.evaluate('Date.now()')
     sockets[-1].send(json.dumps([[0,24678.5,stamp],[1,51000,stamp],[2,78200,stamp],[3,2700,stamp]]))
     t.wait_for_function("document.querySelector('#ticker strong').textContent==='24,678.5'",timeout=2000)
@@ -106,7 +114,7 @@ with sync_playwright() as p:
     assert t.locator('#positions .order').first.locator('td').last.inner_text()=='—'
     assert t.locator('[data-view=Orchestrator] > section').first.get_attribute('class')=='hero'
     assert t.locator('.hero').bounding_box()['y']<t.locator('#ticker').bounding_box()['y']<t.locator('#tracker').bounding_box()['y']
-    assert t.locator('#uiBuild').inner_text()=='v14'
+    assert t.locator('#uiBuild').inner_text()=='v15'
     assert t.locator('#mcxBook .order,#labBooks .order').count()==0
     t.get_by_role('button',name='MCX',exact=True).click()
     assert t.locator('#mcxPositions tr.order').count()==3
@@ -171,7 +179,7 @@ with sync_playwright() as p:
     t.evaluate('void refresh()')
     t.wait_for_url('**/?ui=desk-next')
     t.locator('#updatePage').wait_for()
-    state['build']='desk-14-expiry'
+    state['build']='desk-15-feed'
     t.evaluate('refresh()')
     assert t.locator('#updatePage').is_hidden()
    assert not errors,errors

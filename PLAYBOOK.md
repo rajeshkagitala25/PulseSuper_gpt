@@ -97,3 +97,6 @@ Use the same instrument labels in both trackers, Decision lab and history. Resol
 
 ### Expiry and dashboard rules
 Parallel orchestrator comes first. Use Indian calendar dates for new paper entries. MCX and BANKNIFTY require current month, NIFTY and SENSEX current Monday–Sunday week. Never substitute a later expiry. Preserve historical fills and manage existing positions by original key. Show call/put only from actual contract metadata. Display support and eligibility checks alone do not enable option trading.
+
+### V3 upgrade failures
+An authorised redirect followed by HTTP 403 is a failed socket upgrade. Never request the token in chat or expose signed addresses. Share the upstream connection. Verify fresh segment quotes separately from dashboard connectivity. Display-only REST snapshots must never update marks, signals, training, or simulated fills. Test rejection, recovery and independent unsubscribe.

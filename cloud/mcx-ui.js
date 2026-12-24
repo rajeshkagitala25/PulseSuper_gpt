@@ -23,10 +23,11 @@ function drawMcx(){
   const row=child($('mcxRows'),'tr','')
   const name=child(row,'td','')
   child(name,'strong',r.name)
-  child(child(row,'td',''),'b',fmt(r.price),fresh(r)?'pos':'')
+  const backup=backupQuote(r.key,r.time)
+  child(child(row,'td',''),'b',fmt(backup?.price??r.price),!backup&&fresh(r)?'pos':'')
   const feed=child(row,'td','')
   const status=!r.time?'Waiting for trades':!running?'Last seen':fresh(r)?'Live':r.initial?'Snapshot':'Stale'
-  child(feed,'small',status+(r.time?' · '+clock(r.time)+' IST':''))
+  child(feed,'small',backup?backupTime(backup):status+(r.time?' · '+clock(r.time)+' IST':''))
   child(feed,'div',r.count+' updates')
   if(running)child(name,'div',r.reason||'Warm-up '+(r.warm||0)+'/30')
  }
