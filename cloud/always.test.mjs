@@ -259,7 +259,7 @@ test('Authenticated dashboard matches advertised version even with an older desk
  assert.equal(page.headers.get('x-pulsesuper-build'),build)
  assert.match(page.headers.get('content-security-policy'),/frame-ancestors 'none'/)
  const body=await page.text()
- assert.ok(body.includes('id=uiBuild data-build="'+build+'">v16'))
+ assert.ok(body.includes('id=uiBuild data-build="'+build+'">v17'))
  assert.ok(body.includes('NATURALGAS FUT 28 DEC 26'))
  env.DESK={idFromName:()=>1,get:()=>({fetch:()=>Response.json({build:'old'})})}
  const state=await entry.fetch(new Request('https://desk.test/state',{headers:{authorization}}),env)
@@ -378,4 +378,31 @@ test('owner renewal, callback verification, replay protection and restart',async
  assert.equal(used,'Bearer fallback')
  assert.equal((await post({...cb,issued_at:now,expires_at:now+600000})).status,403)
  assert.equal((await (await post({action:'disable'},true)).json()).configured,false)
+})
+
+test('403 recovers through V3 stream redirect without forwarding credentials',async t=>{
+ const desk=new PaperDesk(context(),{UPSTOX_ANALYTICS_TOKEN:'test-value'})
+ t.mock.method(Date,'now',()=>Date.UTC(2026,11,22,14))
+ let attempts=0,opened=0,location='wss://stream.upstox.com/live?code=one%2Btime'
+ t.mock.method(globalThis,'fetch',async (url,{headers,redirect})=>{
+  assert.equal(redirect,'manual')
+  if(url.endsWith('/authorize'))return Response.json({data:{authorized_redirect_uri:'wss://stream.upstox.com/initial'}})
+  if(url.endsWith('/initial')){attempts++;return new Response('',{status:403})}
+  if(url==='https://api.upstox.com/v3/feed/market-data-feed'){
+   assert.equal(headers.Authorization,'Bearer test-value')
+   assert.equal(headers.Upgrade,'websocket')
+   return new Response(null,{status:302,headers:{location}})
+  }
+  assert.equal(url,'https://stream.upstox.com/live?code=one%2Btime')
+  assert.equal(headers.Authorization,undefined)
+  return {webSocket:{accept(){opened++},send(){},close(){}}}
+ })
+ assert.equal((await desk.verifyBroker()).status,200)
+ assert.equal((await desk.verifyBroker()).status,200)
+ assert.equal(attempts,1);assert.equal(opened,2)
+ location='wss://other.invalid/live?code=private'
+ const r=await desk.verifyBroker()
+ assert.equal(r.status,502)
+ assert.match((await r.json()).message,/origin validation/)
+ assert.equal(opened,2)
 })

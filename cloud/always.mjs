@@ -47,14 +47,58 @@ async function openSocket(raw,verifyOnly=false){
  if(url.protocol!=='wss:'||!url.hostname.endsWith('.upstox.com')||url.username||url.password||url.port)
   throw new FeedFailure('V3 socket address failed origin validation.')
  if(verifyOnly)return
+ return upgradeSigned(url)
+}
+const feedHeaders={Upgrade:'websocket','User-Agent':'PulseSuper/17 (paper market data)'}
+function socketFailure(res,stage,code){
+ const detail=typeof code==='string'&&/^UDAPI[0-9]{1,10}$/.test(code)?' · '+code:''
+ const id=res.headers?.get('x-request-id')||res.headers?.get('cf-ray')
+ const trace=typeof id==='string'&&/^[a-f0-9-]{12,64}(-[A-Z]{3})?$/i.test(id)?' · ref '+id:''
+ const failure=new FeedFailure(stage+' · HTTP '+res.status+detail+trace)
+ failure.http=res.status
+ return failure
+}
+async function upgradeSigned(url){
+ if(!['https:','wss:'].includes(url.protocol)||!url.hostname.endsWith('.upstox.com')||url.username||url.password||url.port||url.hash)
+  throw new FeedFailure('V3 socket address failed origin validation.')
  url.protocol='https:'
- const res=await brokerFetch('V3 WebSocket upgrade',url.href,{Upgrade:'websocket'})
- if(!res.webSocket){
-  const code=res.headers?.get('content-type')?.includes('application/json')?(await res.json().catch(()=>null))?.errors?.[0]?.errorCode:null
-  const detail=typeof code==='string'&&/^UDAPI[0-9]{1,10}$/.test(code)?' · '+code:''
-  throw new FeedFailure('Authorised. V3 WebSocket upgrade failed · HTTP '+res.status+detail+'.'+(res.status===403?' Check other V3 sessions or ask Upstox about feed access.':''))
+ const res=await brokerFetch('V3 WebSocket upgrade',url.href,{...feedHeaders})
+ if(res.webSocket)return res.webSocket
+ const j=res.headers?.get('content-type')?.includes('application/json')?await res.json().catch(()=>null):null
+ throw socketFailure(res,'Authorised. V3 WebSocket upgrade failed',j?.errors?.[0]?.errorCode??j?.errors?.[0]?.error_code)
+}
+// Redirect flow. Bearer is confined to the API origin, signed address used once.
+async function redirectSocket(raw){
+ const r=await brokerFetch('V3 stream','https://api.upstox.com/v3/feed/market-data-feed',
+  {...feedHeaders,Authorization:'Bearer '+feedToken(raw)})
+ if(r.webSocket)return r.webSocket
+ if(![301,302,303,307,308].includes(r.status))throw socketFailure(r,'V3 stream request failed')
+ let url
+ try{url=new URL(r.headers.get('location'))}catch{throw new FeedFailure('Invalid V3 stream redirect.')}
+ return upgradeSigned(url)
+}
+async function connectV3(desk){
+ const token=activeCredential(desk)
+ if(desk.preferRedirect){
+  try{return await redirectSocket(token)}
+  catch(e){
+   desk.preferRedirect=false
+   if(e.http!==403)throw e
+   desk.nextRedirect=Date.now()+300000
+  }
  }
- return res.webSocket
+ try{return await openSocket(token)}
+ catch(e){
+  if(e.http!==403||Date.now()<desk.nextRedirect)throw e
+  desk.nextRedirect=Date.now()+300000
+  try{
+   const ws=await redirectSocket(token)
+   desk.preferRedirect=true
+   return ws
+  }catch(second){
+   throw new FeedFailure(e.message+' · Alternate route: '+safeFailure(second))
+  }
+ }
 }
 function subscribe(ws,instrumentKeys=wire.keys,mode='full'){
  try{
@@ -68,7 +112,7 @@ function subscribe(ws,instrumentKeys=wire.keys,mode='full'){
 // One underlying socket. Each segment retains its own keys, lifecycle and decoder.
 async function feedChannel(desk){
  if(!desk.upstream){
-  const pending=openSocket(activeCredential(desk)).then(ws=>{
+  const pending=connectV3(desk).then(ws=>{
    const clients=new Set()
    const end=e=>{
     if(desk.upstream===pending)desk.upstream=null
@@ -167,7 +211,7 @@ export class PaperDesk{
      if(!this.ws&&!this.mcx?.ws)return reply({message:sessionWindow(Date.now())?this.status:this.mcx?.status},502)
      return reply({message:'V3 reconnected · waiting for fresh quotes.'})
     }
-    const ws=await openSocket(activeCredential(this))
+    const ws=await connectV3(this)
     try{subscribe(ws)}finally{try{ws.close()}catch{}}
     return reply({message:'Authorisation and V3 socket passed. Fresh ticks still require an open market.'})
    }catch(e){return reply({message:safeFailure(e)},502)}

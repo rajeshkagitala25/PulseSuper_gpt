@@ -104,3 +104,6 @@ An authorised redirect followed by HTTP 403 is a failed socket upgrade. Never re
 ### Upstox renewal · v16
 
 Set the developer app Notifier Webhook Endpoint to the production HTTPS origin plus /upstox/notifier. Configure the API key, secret and UCC once in owner Settings. Use a random dashboard secret of at least 24 characters. Rotation requires setup again. The weekday 08:50 IST check requests approval once if needed. Verify the destination before approving in Upstox. Never put credentials in logs, URLs or exports. Only accept pending matching deliveries after profile and V3 authorization checks. Paper feeds use the verified credential until expiry, then fall back to the configured Analytics token. Confirm fresh quotes separately. An upgrade HTTP 403 after authorization requires separate investigation.
+
+### V3 stream recovery · v17
+On an authorized upgrade 403, try the documented /v3/feed/market-data-feed stream with a five-minute fallback cooldown. Prefer a successful stream route. Validate each redirect and omit bearer credentials on the signed hop. Only display sanitized response codes and trace IDs. Confirm fresh equity and MCX depth independently before treating recovery as complete.
