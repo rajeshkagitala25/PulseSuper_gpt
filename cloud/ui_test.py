@@ -7,22 +7,19 @@ with sync_playwright() as p:
   for w in [1376,390]:
    t=b.new_page(viewport={'width':w,'height':960},reduced_motion='reduce');t.set_default_timeout(20000)
    errors=[];t.on('pageerror',lambda e:errors.append(str(e)))
-   state={'today':'2026-12-22','controls':{},'snapshot':None,'model':None,'active':None,'runner':'Offline','mcx':{'active':False,'now':1,'rows':[]}}
+   state={'today':'2026-12-22','controls':{},'snapshot':None,'model':None,'active':None,'runner':'Offline'}
+   state['usage']={'v2':5,'v3':0}
    def handle(r):
     if r.request.url.endswith('/') or '/?ui=' in r.request.url:r.fulfill(body=html,content_type='text/html')
     elif r.request.url.endswith('/upstox/setup'):
      assert r.request.post_data_json==dict(action='save',id='client',secret='test-secret',user='test-user')
      state['notifier']=dict(configured=True,pending=True,message='Approve in Upstox')
      r.fulfill(json=state['notifier'])
-    elif '/audit?' in r.request.url:r.fulfill(json={'alerts':False,'commands':False,'rows':[{'delivery':'local','summary':'MCX · Closed'}]})
+    elif '/audit?' in r.request.url:r.fulfill(json={'alerts':False,'commands':False,'rows':[{'delivery':'local','summary':'Equity · Closed'}]})
     elif r.request.url.endswith('/control'):
      change=r.request.post_data_json
      state['controls'][change['name']]=change['value']
      r.fulfill(json={'ok':True})
-    elif r.request.url.endswith('/mcx'):
-     now=int(time.time()*1000)
-     state['mcx']={'active':r.request.post_data_json['action']=='start','status':'Test','now':now,'rows':[{'name':'Test future','time':now,'price':100,'count':1,'fresh':True}]}
-     r.fulfill(json=state['mcx'])
     else:r.fulfill(json=state)
    t.route('https://local.test/**',handle)
    sockets=[]
@@ -57,6 +54,7 @@ with sync_playwright() as p:
    for name in ['Markets','Model','Readiness','Settings','Orchestrator']:
     t.get_by_role('button',name=name,exact=True).click()
     if name=='Settings' and kind.startswith('standalone'):
+     assert 'V2 5' in t.locator('#quoteUsage').inner_text()
      assert t.locator('#renewURL').inner_text()=='https://local.test/upstox/notifier'
      t.locator('#renewConfig summary').click()
      for key,val in [('Key','client'),('Secret','test-secret'),('User','test-user')]:
@@ -64,9 +62,9 @@ with sync_playwright() as p:
      t.locator('#renewSave').click()
      t.get_by_text('Approve in Upstox',exact=True).wait_for()
      assert not t.locator('#renewSecret').input_value()
-     t.locator('#journalQuery').fill('MCX')
+     t.locator('#journalQuery').fill('Equity')
      t.get_by_role('button',name='Check & search').click()
-     t.get_by_text('local · MCX · Closed').click()
+     t.get_by_text('local · Equity · Closed').click()
      assert 'Alerts off' in t.locator('#deliveryStatus').inner_text()
      with t.expect_download() as dl:t.locator('#exportEvents').click()
      assert dl.value.suggested_filename=='PulseSuper-audit.json'
@@ -79,17 +77,6 @@ with sync_playwright() as p:
      panel.get_by_text('Unlimited',exact=True).first.wait_for()
      assert state['controls']['limits']=='unlimited'
     assert t.evaluate('document.documentElement.scrollWidth')<=w,(name,w)
-   if kind.startswith('standalone'):
-    assert t.locator('#mcxLink').count()==0
-    t.get_by_role('button',name='MCX',exact=True).click()
-    t.get_by_role('button',name='Enable MCX').click()
-    t.get_by_text('Test future').wait_for()
-    assert t.locator('#mcxCount').inner_text()=='1 live updates'
-    assert t.evaluate('document.documentElement.scrollWidth')<=w
-    t.get_by_role('button',name='Disable MCX').click()
-    t.get_by_role('button',name='Enable MCX').wait_for()
-    state['mcx']={'active':False,'now':int(time.time()*1000)+1,'rows':[]}
-    t.get_by_role('button',name='Orchestrator').click()
    t.locator('#channels button').first.click()
    assert t.locator('#filters').inner_text().find('Nifty 50')>=0
    t.locator('#channels button').first.click()
@@ -115,37 +102,14 @@ with sync_playwright() as p:
    assert t.evaluate('document.documentElement.scrollWidth')<=w
    if kind.startswith('standalone'):
     ts=int(time.time()*1000)
-    future=dict(name='CRUDEOILM FUT',key='MCX_FO|1',strategy='Breakout',entry=6000,bid=6010,risk=20,stop=6007,target=6040,time=ts,created=ts,mult=10)
-    book=dict(day=state['today'],open=[future],armed=[dict(future,name='GOLDPETAL',until=ts+60000)],log=[dict(future,exit=5990,closed=ts,net=-160)],net=-160,count=2)
-    state['mcx']=dict(now=ts,active=True,connected=True,status='Listening',book=book,rows=[dict(key=future['key'],name=future['name'],time=ts,count=5,fresh=True,price=6010,warm=30)])
     state['snapshot']['book']['pnl']=20
-    t.reload();t.locator('#channels button').nth(4).wait_for()
-    t.locator('#positions .order').nth(4).wait_for()
-    assert t.locator('#positions .order .neg').inner_text()=='-160.00'
-    assert t.locator('#positions .order').first.locator('td').last.inner_text()=='—'
+    t.reload();t.locator('#channels button').nth(3).wait_for()
     assert t.locator('[data-view=Orchestrator] > section').first.get_attribute('class')=='hero'
     assert t.locator('.hero').bounding_box()['y']<t.locator('#ticker').bounding_box()['y']<t.locator('#tracker').bounding_box()['y']
-    assert t.locator('#uiBuild').inner_text()=='v18'
-    assert t.locator('#mcxBook .order,#labBooks .order').count()==0
-    t.get_by_role('button',name='MCX',exact=True).click()
-    assert t.locator('#mcxPositions tr.order').count()==3
-    t.locator('#mcxPositions .tradeButton').nth(1).click()
-    t.evaluate('refresh()')
-    assert 'Decision & fills' in t.locator('#mcxPositions').inner_text()
-    assert t.locator('#mcxPositions .order .neg').inner_text()=='-160.00'
+    assert t.locator('#uiBuild').inner_text()=='v19'
     assert t.evaluate('document.documentElement.scrollWidth')<=w
-    t.get_by_role('button',name='Orchestrator',exact=True).click()
-    assert t.locator('#channels button').count()==5
-    assert t.locator('.links').first.locator('.flow').count()==5
-    assert '₹-91.06' in t.locator('#ticker').inner_text(),t.locator('#ticker').inner_text()
-    assert '₹-120.05' in t.locator('#account').inner_text()
-    t.locator('#channels button').nth(4).click()
-    assert t.locator('#positions .order').count()==3
-    assert 'RELIANCE' not in t.locator('#positions').inner_text()
-    t.locator('#filters').get_by_text('Trailing',exact=True).click()
-    assert t.locator('#positions .order').count()==1
-    t.locator('#positions .tradeButton').first.click()
-    assert '×10' in t.locator('#positions').inner_text()
+    assert t.locator('#channels button').count()==4
+    assert not t.get_by_role('button',name='MCX',exact=True).count()
     assert t.locator('#positions').evaluate('el=>el.scrollWidth<=el.clientWidth+1')
     trade=dict(key='RELIANCE',name='RELIANCE',t=ts-2000,closed=ts,entry=101,avg=99,size=3,fees=1,net=-7,reason='Stop',strategy='Breakout',initialStop=99,stop=99,target=105)
     labbook=dict(id='B',open=[],queue=[],recent=[trade],trades=[dict(trade,t=ts-j-2000) for j in range(6)],count=6,net=-42,marked=-42,fees=6,free=499958,wins=0,closed=6,drawdown=42,events=[])
@@ -157,17 +121,6 @@ with sync_playwright() as p:
     t.locator('#positions .tradeButton').first.click()
     assert 'Book B' in t.locator('#positions').inner_text()
     assert 'NSE stock' in t.locator('#positions').inner_text()
-    gas=dict(trade,key='MCX_FO|578249',name=None,mult=1250,size=1)
-    state['lab']['segments']=[dict(segment='MCX',date=state['today'],last=ts,history=[],samples=1,books=[dict(labbook,recent=[gas],trades=[gas],events=[dict(t=ts,key=gas['key'],action='Close',reason='Stop')])])]
-    t.reload();t.locator('#bookFilter').select_option('B')
-    t.locator('#positions .tradeButton').first.click()
-    for sel in ['#positions','#labBooks','#mcxPositions']:
-     txt=t.locator(sel).text_content()
-     assert 'NATURALGAS FUT 28 DEC 26' in txt and 'MCX_FO' not in txt,txt
-    assert 'Expiry 28 Dec 2026' in t.locator('#positions').inner_text()
-    assert 'Buy → Sell' in t.locator('#positions').inner_text()
-    assert t.evaluate("instrument({key:'MCX_FO|578249',mult:10}).name")== 'Contract mismatch'
-    assert t.evaluate("instrument({key:'MCX_FO|unknown'}).name")=='Unresolved contract'
     opt=dict(instrument_key='NSE_FO|50979',asset_symbol='NIFTY',strike_price=27000,instrument_type='PE',expiry=1798568999000)
     option=dict(trade,key=opt['instrument_key'],contract=opt)
     state['lab']['segments']=[dict(segment='Equity',date=state['today'],last=ts,history=[],samples=1,books=[dict(labbook,recent=[option],trades=[option])])]
@@ -178,19 +131,14 @@ with sync_playwright() as p:
     state.pop('lab')
     assert t.evaluate('document.documentElement.scrollWidth')<=w
     state.update(day='2026-12-21');state['snapshot']['book']['open']=[]
-    t.reload();t.locator('#positions .order').first.wait_for()
-    assert '₹-120.05' in t.locator('#ticker').inner_text()
-    state.update(snapshot=None)
-    t.reload();t.locator('#positions .order').first.wait_for()
-    assert '₹-120.05' in t.locator('#ticker').inner_text()
-    assert '1/1' not in t.locator('#accuracy').inner_text()
-    assert '0/1' in t.locator('#accuracy').text_content()
+    state.update(snapshot=None);t.reload();t.locator('#channels button').first.wait_for()
+    assert t.locator('#positions .order').count()==0
     assert t.evaluate('document.documentElement.scrollWidth')<=w
     state['build']='desk-next'
     t.evaluate('void refresh()')
     t.wait_for_url('**/?ui=desk-next')
     t.locator('#updatePage').wait_for()
-    state['build']='desk-18-depth'
+    state['build']='desk-19-equity'
     t.evaluate('refresh()')
     assert t.locator('#updatePage').is_hidden()
    assert not errors,errors

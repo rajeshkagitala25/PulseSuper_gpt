@@ -38,7 +38,7 @@ Use plain values with no quotes. Do not share secrets, screenshots of values, bo
 | /pulse status | Session, open positions and paper limits |
 | /pulse health | Morning broker probe, socket status, tick age and latency |
 | /pulse positions | Open positions and their current exit levels |
-| /pulse trend nifty or /pulse trend naturalgas | Recently observed bar regime, including stale or warm-up status |
+| /pulse trend nifty | Recently observed bar regime, including stale or warm-up status |
 | /pulse pnl | Today’s realised paper P&L by ledger |
 | /pulse accuracy | Today’s profitable closed trades divided by all closed trades, with losses and flat results |
 | /pulse report | Combined daily summary |
@@ -52,7 +52,7 @@ No Slack command changes a position, limit, feed or model. No LLM is called for 
 
 Settings → Slack & audit supports text search, expanding details and JSON export of the visible page (100 rows). Use Older events for earlier pages. Local events stay in the owner Durable Object SQLite database. No historical backfill is posted. Filtered signals are journalled when their reason changes. Events before this release have no audit references. This journal is operational and has no independent tamper-proof archive. Monitor storage, export regularly and restrict dashboard access.
 
-The weekday 08:50 IST broker check is the only automatic health message. Feed changes stay in the audit journal. Use /pulse health for current feed status. Operator controls, setup and trade transitions, and weekday reports use one private webhook. Expect equity reporting from 15:35 IST and MCX from 23:55 IST on the next worker wake. Check that the production cron list includes 26 18 * * 1-5 (UTC) for the late report. Summaries use saved ledger totals and current sessions. They do not invent closing prices.
+The weekday 08:50 IST broker check is the only automatic health message. Feed changes stay in the audit journal. Use /pulse health for current feed status. Operator controls, setup and trade transitions, and weekday reports use one private webhook. Expect equity reporting from 15:35 IST on the next worker wake. Summaries use saved ledger totals and current sessions. They do not invent closing prices.
 
 - **local** means audit only. Earlier local events remain local when you connect.
 - **queued** means awaiting delivery or retry. The worker prioritises risk and closing events, batches up to four, spaces requests and honours Retry-After. A crash after Slack accepts a message may cause a repeat.

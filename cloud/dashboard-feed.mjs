@@ -18,14 +18,14 @@ function dashboardSocket(d,req){
  })
  return new Response(null,{status:101,webSocket:client})
 }
-function publishQuotes(d,ticks,mcx=false){
+function publishQuotes(d,ticks){
  if(!d.viewers?.size)return
  try{
   const now=Date.now()
   d.displayBatch??=new Map()
   for(const row of ticks){
-   const [key,p,t]=mcx?[row.key,row.price,row.time]:row
-   if(mcx&&!row.fresh||!Number.isFinite(p)||p<=0||!Number.isSafeInteger(t)||Math.abs(now-t)>5000)continue
+   const [key,p,t]=row
+   if(!Number.isFinite(p)||p<=0||!Number.isSafeInteger(t)||Math.abs(now-t)>5000)continue
    if((d.displayBatch.get(key)?.[2]||0)>=t)continue
    d.displayBatch.set(key,[key,p,t])
   }

@@ -5,8 +5,8 @@ import {DatabaseSync} from 'node:sqlite'
 import {createHmac} from 'node:crypto'
 import {readFileSync} from 'node:fs'
 import {Book} from '../dist/engine.js'
-const code=readFileSync('standalone/worker.mjs','utf8')+'\nexport {heartbeat,equityEvents,observeCommodity,newPaper,queryDesk}'
-const {PaperDesk,default:worker,heartbeat,equityEvents,observeCommodity,newPaper,queryDesk}=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'))
+const code=readFileSync('standalone/worker.mjs','utf8')+'\nexport {heartbeat,equityEvents,queryDesk}'
+const {PaperDesk,default:worker,heartbeat,equityEvents,queryDesk}=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'))
 const base='https://desk.test',secret='test key'
 function fixture(t,hook=false){
  let now=Date.UTC(2026,11,22,5),alarm
@@ -65,7 +65,7 @@ test('429 respects retry-after and restart. Test messages deduplicate. Permanent
  advance(1100);heartbeat(other);await other.sending;assert.equal(events()[0].delivery,'sent')
  advance(60000);await send();await d.sending;assert.equal(events().at(-1).delivery,'failed')
 })
-test('Local audit links both ledgers, partial exits and costs. Daily reports stay unique.',async t=>{
+test('Local audit links equity trades, partial exits and costs. Daily reports stay unique.',async t=>{
  const {d,events,advance,ctx,env}=fixture(t),now=Date.now(),b=new Book()
  d.engine={book:b};d.date='2026-12-22'
  const record=()=>equityEvents(d,{book:b,transitions:[b.events[0]]})
@@ -75,16 +75,8 @@ test('Local audit links both ledgers, partial exits and costs. Daily reports sta
  b.tick(3,105,now+3);record()
  assert.deepEqual(events().map(e=>e.action),['Armed','Opened','Partial exit','Closed'])
  assert.match(queryDesk(d,'explain '+b.log[0].id),/slippage 0.05/)
- const r={asset:'GOLD',key:'MCX_FO|5',name:'Gold',mult:1,expiry:now+5*86400000,tick:1,price:100}
- const book=newPaper(now)
- d.mcx={book,active:true,rows:[r]}
- book.armed.push({...r,created:now,until:now+5000,trigger:100,stop:95,target:111})
- for(const [k,bid] of [100,106,112].entries())observeCommodity(d,r,{bid,ask:bid,bidQty:1,askQty:1,volume:1},now+k+1)
- assert.deepEqual(events().slice(-3).map(e=>e.action),['Opened','Trailing','Closed'])
- assert.ok(JSON.parse(events().at(-1).detail).costs>0)
- assert.match(queryDesk(d,'report weekly'),/MCX · 1 entries · 1 closed · 1 wins/)
  advance(48500000);heartbeat(d);heartbeat(new PaperDesk(ctx,env))
- assert.equal(events().filter(e=>e.action==='Daily report').length,2)
+ assert.equal(events().filter(e=>e.action==='Daily report').length,1)
  assert.ok(events().every(e=>e.delivery==='local'))
 })
 test('Webhook network failure stays isolated and retries stop after five attempts',async t=>{
@@ -160,7 +152,7 @@ test('Workers-compatible Slack transport refuses redirects without disclosure or
 test('Overnight Slack commands distinguish status, socket age, realised net, win rate and summary',async t=>{
  const {d,advance,command}=fixture(t)
  advance(-9*3600000)
- d.mcx={active:true,ws:{},rows:[{processed:Date.now()-5555683}],book:newPaper(Date.now())}
+ d.engine={book:{log:[],open:[],pnl:0,count:0}};d.date=new Date(Date.now()+19800000).toISOString().slice(0,10);d.meter={last:Date.now()-5555683,summary:()=>({})}
  const replies=[]
  for(const cmd of ['status','health','pnl','accuracy','report'])replies.push((await (await command(cmd)).json()).text)
  assert.equal(new Set(replies).size,5)
@@ -168,7 +160,7 @@ test('Overnight Slack commands distinguish status, socket age, realised net, win
  assert.match(replies[1],/1h 32m ago/)
  assert.match(replies[2],/₹0.00 realised/)
  assert.match(replies[3],/win rate unmeasured/)
- d.mcx.book.log=[{net:1},{net:0},{net:-1}]
+ d.engine.book.log=[{net:1},{net:0},{net:-1}]
  assert.match(queryDesk(d,'accuracy'),/1 wins · 1 losses · 1 flat · 33.3%/)
 })
 test('08:50 IST scheduled broker probe closes temporary socket and reports once without starting a ledger',async t=>{

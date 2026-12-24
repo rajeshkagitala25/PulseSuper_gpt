@@ -96,131 +96,6 @@ test('V3 check isolates secret, HTTP, origin, upgrade and subscription failures'
  response.webSocket.send=()=>{}
  await check(/socket passed/,200)
 })
-test('MCX monitor is isolated, shares one subscription, persists and rejects cross-site requests',async t=>{
- const now=Date.UTC(2026,11,22,12,30)
- t.mock.method(Date,'now',()=>now)
- const desk=new PaperDesk(context(),{UPSTOX_ANALYTICS_TOKEN:'unit'})
- let event,closed=0,sent
- t.mock.method(globalThis,'fetch',async url=>String(url).startsWith('https://api.')?Response.json({data:{authorized_redirect_uri:'wss://stream.upstox.com/v3'}}):{webSocket:{
-  accept(){},send(data){sent=JSON.parse(new TextDecoder().decode(data))},close(){closed++},
-  addEventListener(type,fn){if(type==='message')event=fn}
- }})
- const control=(action,origin='https://desk.test')=>desk.fetch(new Request('https://desk.test/mcx',{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify({action})}))
- assert.equal((await control('start','https://wrong.test')).status,403)
- const first=await (await control('start')).json()
- try{
-  assert.deepEqual(first.rows.map(r=>r.asset).sort(),['COPPER','GOLDPETAL','NATGASMINI','NATURALGAS'])
-  assert.equal(sent.data.mode,'full')
-  assert.ok(sent.data.instrumentKeys.every(k=>k.startsWith('MCX_FO|')))
-  assert.equal((await (await control('start')).json()).active,true)
-  assert.equal(desk.engine,undefined)
-  assert.equal((await desk.api('/state')).snapshot,null)
-  assert.equal(typeof event,'function')
- }finally{await control('stop')}
- assert.equal(closed,1)
-})
-test('MCX calendar rolls and LTPC snapshot, stale and duplicate trades never inflate live count',async()=>{
- const {contractsFor,mcxUpdate}=await import('../standalone/worker.mjs')
- const now=1797940000000,key='MCX_FO|123',rows=contractsFor({test:[[now-1,'old','old'],[now+50000,key,'next']]},now)
- assert.equal(rows[0].key,key)
- const num=n=>n<128?[n]:[n%128+128,...num(Math.floor(n/128))]
- const blob=(i,a)=>[i*8+2,...num(a.length),...a]
- function packet(type,time){
-  const lt=[9,...new Uint8Array(new Float64Array([123.5]).buffer),16,...num(time)]
-  const entry=[...blob(1,new TextEncoder().encode(key)),...blob(2,blob(1,lt))]
-  return Uint8Array.from([8,type,...blob(2,entry),24,...num(now)])
- }
- mcxUpdate(rows,packet(0,now-11000),now)
- assert.equal(rows[0].initial,true)
- mcxUpdate(rows,packet(1,now-8000),now)
- assert.equal(rows[0].count,0)
- for(let i=0;i<2;i++)mcxUpdate(rows,packet(1,now),now)
- assert.equal(rows[0].count,1);assert.equal(rows[0].price,123.5)
-})
-test('MCX listener survives idle time, broker drop, restart, and respects durable disable',async t=>{
- let now=Date.UTC(2026,11,22,12,30)
- t.mock.method(Date,'now',()=>now)
- const sockets=[]
- t.mock.method(globalThis,'fetch',async url=>{
-  if(String(url).startsWith('https://api.'))return Response.json({data:{authorized_redirect_uri:'wss://stream.upstox.com/v3'}})
-  const ws={accept(){},send(){},close(){},addEventListener(k,fn){this['on'+k]=fn}}
-  sockets.push(ws);return {webSocket:ws}
- })
- const ctx=context(),env={UPSTOX_ANALYTICS_TOKEN:'unit'}
- let desk=new PaperDesk(ctx,env)
- const state=async()=> (await desk.fetch(new Request('https://desk.test/state'))).json()
- const cmd=async action=>(await desk.fetch(new Request('https://desk.test/mcx',{method:'POST',headers:{origin:'https://desk.test','content-type':'application/json'},body:JSON.stringify({action})}))).json()
- assert.equal((await state()).mcx.active,true)
- await desk.alarm()
- assert.equal(sockets.length,1)
- now+=5000
- await desk.alarm()
- assert.equal((await state()).mcx.connected,true)
- await sockets[0].onclose({code:1006})
- assert.equal((await state()).mcx.active,true)
- now+=4000
- await desk.alarm()
- assert.equal(sockets.length,2)
- await sockets[0].onerror()
- assert.equal((await state()).mcx.connected,true)
- now+=660000
- await desk.alarm();now+=9000;await desk.alarm()
- assert.equal(sockets.length,3)
- desk=new PaperDesk(ctx,env)
- await desk.alarm()
- assert.equal(sockets.length,4)
- assert.equal((await cmd('stop')).active,false)
- desk=new PaperDesk(ctx,env)
- now+=120000;await desk.alarm()
- assert.equal((await state()).mcx.active,false)
- assert.equal(sockets.length,4)
- assert.equal((await cmd('start')).connected,true)
- assert.equal(sockets.length,5)
-})
-test('MCX requires consecutive bars, arms, waits for next quote, fills once, closes at bid and enforces cash',async()=>{
- const {mcxPaper}=await import('../standalone/worker.mjs')
- const b={day:'2026-12-22',count:0,net:0,losses:0,open:[],log:[],armed:[]}
- const start=Date.UTC(2026,11,22,12,30)
- function warm(mult){
-  const r={asset:'CRUDEOILM',key:'MCX_FO|unit',name:'Test',tick:1,mult,expiry:start+5*86400000}
-  for(let i=0;i<=30;i++){
-   r.price=6000+i
-   mcxPaper(b,r,{ask:r.price,bid:r.price-1,bidQty:1,askQty:1,volume:100*i},start+i*60000)
-  }
-  return r
- }
- assert.match(warm(100).reason,/cash/)
- const r=warm(10)
- assert.equal(b.armed.length,1)
- assert.equal(b.open.length,0)
- const quote={bid:6029,ask:6030,askQty:1,bidQty:1,volume:3001}
- const t=start+1800000
- mcxPaper(b,r,quote,t)
- assert.equal(b.open.length,0)
- mcxPaper(b,r,quote,t+100)
- assert.equal(b.count,1)
- const bid=b.open[0].target
- mcxPaper(b,r,{...quote,bid,bidQty:0},t+200)
- assert.equal(b.open.length,1)
- mcxPaper(b,r,{...quote,bid,ask:bid+1},t+300)
- assert.equal(b.log.length,1)
- assert.equal(b.net,(bid-6030-(bid+6030)*.0005)*10)
-})
-test('MCX full V3 frame decodes bid, ask, volume and size once and rejects old frames',async()=>{
- const {mcxUpdate}=await import('../standalone/worker.mjs')
- const now=1797940000000,key='MCX_FO|123',rows=[{key,count:0,expiry:now+1e6}]
- const num=n=>n<128?[n]:[n%128+128,...num(Math.floor(n/128))]
- const blob=(i,a)=>[i*8+2,...num(a.length),...a]
- const dbl=(i,n)=>[i*8+1,...new Uint8Array(new Float64Array([n]).buffer)]
- const quote=[8,5,...dbl(2,5999),24,3,...dbl(4,6000)]
- const market=[...blob(1,[...dbl(1,6000),16,...num(now)]),...blob(2,blob(1,quote)),48,...num(500)]
- const entry=[...blob(1,new TextEncoder().encode(key)),...blob(2,blob(2,blob(1,market)))]
- const bytes=Uint8Array.from([8,1,...blob(2,entry),24,...num(now)])
- const received=[]
- for(let i=0;i<2;i++)mcxUpdate(rows,bytes,now,(_,q)=>received.push(q))
- assert.deepEqual(received,[{bid:5999,ask:6000,bidQty:5,askQty:3,volume:500}])
- mcxUpdate([{key,expiry:now+1e6}],bytes,now+6000,()=>assert.fail('stale frame'))
-})
 test('Dashboard websocket requires owner auth, same origin and upgrade',async t=>{
  crypto.subtle.timingSafeEqual=(a,b)=>Buffer.from(a).equals(Buffer.from(b)); t.after(()=>delete crypto.subtle.timingSafeEqual)
  const env={DASHBOARD_PASSWORD:'x'.repeat(32)},desk=new PaperDesk(context(),env)
@@ -242,9 +117,8 @@ test('Display stream coalesces fresh prices only, isolates broken clients and om
  const publish=Function(readFileSync('cloud/dashboard-feed.mjs','utf8')+';return publishQuotes')()
  publish(desk,[[0,100,now-1],[1,101,now-6000],[2,102,now],[3,99,now,90,100,1000,10,10]])
  publish(desk,[[0,104,now],[0,103,now-1]])
- publish(desk,[{key:'MCX_FO|1',price:55,time:now,fresh:true}],true)
  await new Promise(resolve=>setTimeout(resolve,150))
- assert.deepEqual(frames,[[[0,104,now],[2,102,now],[3,99,now],['MCX_FO|1',55,now]]])
+ assert.deepEqual(frames,[[[0,104,now],[2,102,now],[3,99,now]]])
  assert.equal(desk.viewers.size,1);assert.equal(desk.engine.book.count,0)
 })
 
@@ -259,27 +133,12 @@ test('Authenticated dashboard matches advertised version even with an older desk
  assert.equal(page.headers.get('x-pulsesuper-build'),build)
  assert.match(page.headers.get('content-security-policy'),/frame-ancestors 'none'/)
  const body=await page.text()
- assert.ok(body.includes('id=uiBuild data-build="'+build+'">v18'))
- assert.ok(body.includes('NATURALGAS FUT 28 DEC 26'))
+ assert.ok(body.includes('id=uiBuild data-build="'+build+'">v19'))
+ assert.doesNotMatch(body,/MCX|NATURALGAS|CRUDEOIL/i)
  env.DESK={idFromName:()=>1,get:()=>({fetch:()=>Response.json({build:'old'})})}
  const state=await entry.fetch(new Request('https://desk.test/state',{headers:{authorization}}),env)
  assert.equal(state.headers.get('x-pulsesuper-build'),build)
  assert.equal((await state.json()).build,'old')
-})
-test('MCX uses IST month, skips absent expiries and refuses later-month pending fills',async()=>{
- const {contractsFor,mcxPaper}=await import('../standalone/worker.mjs')
- const now=Date.UTC(2026,11,23,12),jan=Date.UTC(2027,0,19,18),dec=Date.UTC(2026,11,28,18)
- const catalog={gas:[[jan,'jan'],[dec,'dec']],oil:[[jan,'oil']]}
- assert.deepEqual(contractsFor(catalog,now).map(r=>r.key),['dec'])
- assert.equal(contractsFor(catalog,Date.UTC(2026,11,31,18,29)).length,0)
- assert.equal(contractsFor(catalog,Date.UTC(2026,11,31,18,30)).length,2)
- const r={asset:'test',key:'jan',expiry:jan,tick:1,mult:1,price:100}
- const b={day:'2026-12-23',count:0,open:[],net:0,armed:[{key:'jan',created:now-1,trigger:100,stop:99,target:101,until:now+5000}],log:[]}
- mcxPaper(b,r,{bid:100,ask:100,bidQty:1,askQty:1},now)
- assert.equal(b.open.length,0);assert.equal(r.reason,'Outside current month')
- b.open.push({key:'jan',entry:100,mult:1,stop:99,target:101})
- mcxPaper(b,r,{bid:102,bidQty:1},now+1)
- assert.equal(b.log[0].exit,102)
 })
 test('IST expiry windows include shifted expiries, skip later weeks, and reset on Monday',async()=>{
  const {allowedExpiry}=await import('../standalone/worker.mjs')
@@ -294,7 +153,7 @@ test('IST expiry windows include shifted expiries, skip later weeks, and reset o
  assert.ok(allowedExpiry('BANKNIFTY',later,now))
  assert.equal(allowedExpiry('BANKNIFTY',Date.UTC(2027,0,5),now),false)
 })
-test('Shared V3 stream recovers after 403, snapshots never enter trading or expose credentials',async t=>{
+test('Equity V3 stream recovers after 403, snapshots never enter trading or expose credentials',async t=>{
  let now=Date.UTC(2026,11,23,5),deny=true,upgrades=0,quotes=0
  t.mock.method(Date,'now',()=>now)
  const desk=new PaperDesk(context(),{UPSTOX_ANALYTICS_TOKEN:'private-value'})
@@ -314,25 +173,19 @@ test('Shared V3 stream recovers after 403, snapshots never enter trading or expo
  await state();await desk.alarm()
  const a=await state()
  assert.match(a.runner,/403.*UDAPI1234/)
- assert.match(a.mcx.status,/403/)
  assert.doesNotMatch(JSON.stringify(a),/private-value|signed-url/)
  assert.deepEqual(Object.keys(a.backup.prices),['NSE_INDEX|Nifty 50'])
  assert.equal(desk.engine.bars.size,0)
- assert.equal(desk.mcx.book.count,0)
  assert.equal(quotes,1)
  deny=false;now+=65000;upgrades=0
  await desk.alarm()
  assert.equal(upgrades,1)
- assert.equal(sent.length,2)
- assert.ok(desk.ws&&desk.mcx.ws)
+ assert.equal(sent.length,1)
+ assert.ok(desk.ws)
  assert.equal((await state()).backup,null)
  await desk.verifyBroker()
  assert.equal(upgrades,1)
  desk.disconnect()
- assert.equal(sent.at(-1).method,'unsub')
- assert.ok(desk.mcx.ws)
- listeners.close({code:1006})
- assert.equal(desk.mcx.ws,null)
 })
 
 test('owner renewal, callback verification, replay protection and restart',async t=>{
@@ -419,13 +272,13 @@ test('403 depth sampling is opt-in, durable, skips stale, crossed and replayed b
   if(url.endsWith('/authorize'))return Response.json({data:{authorized_redirect_uri:'wss://stream.upstox.com/initial'}})
   if(url.includes('/v3/market-quote/')){
    bearer=opts.headers.Authorization
-   return Response.json({status:'success',data:{eq:book('NSE_EQ|INE002A01018'),mc:book(d.mcx.rows[0].key)}})
+   return Response.json({status:'success',data:{eq:book('NSE_EQ|INE002A01018')}})
   }
   return new Response('',{status:403})
  })
  await state();await d.alarm()
  assert.equal(bearer,'Bearer legacy')
- assert.equal((await state()).depth.count,2)
+ assert.equal((await state()).depth.count,1)
  assert.equal(d.engine.bars.size,0)
  assert.equal((await mode(true,'https://wrong.test')).status,403)
  assert.equal((await mode(true)).status,200)
@@ -434,12 +287,49 @@ test('403 depth sampling is opt-in, durable, skips stale, crossed and replayed b
  now+=3001;stamp=now;cross=true;await d.alarm();assert.equal(d.engine.bars.size,0)
  now+=3001;stamp=now;cross=false;await d.alarm()
  assert.equal(d.engine.bars.get(3)?.p,100)
- assert.equal(d.mcx.rows[0].processed,stamp)
  const a=await state()
- assert.ok(a.depth.eq&&a.depth.mcx)
- assert.equal(a.mcx.connected,true)
+ assert.ok(a.depth.eq)
  now+=3001;await d.alarm();assert.equal((await state()).depth.count,0)
  assert.equal((await mode(false)).status,200)
  now+=3001;stamp=now;await d.alarm()
- assert.ok(d.mcx.rows[0].processed<stamp)
+})
+test('V2 batches 16 equity keys once per cooldown across tabs, with rolling counts and no evening calls',async t=>{
+ const ctx=context(),d=new PaperDesk(ctx,{UPSTOX_ACCESS_TOKEN:'fixture'})
+ let now=Date.UTC(2026,11,24,5),calls=0,bad=false
+ t.mock.method(Date,'now',()=>now)
+ const urls=[]
+ t.mock.method(globalThis,'fetch',async url=>{
+  calls++;urls.push(new URL(url))
+  if(bad)return new Response('',{status:429})
+  return Response.json({data:{}})
+ })
+ const state=async()=> (await d.fetch(new Request('https://desk.test/state'))).json()
+ for(let i=0;i<20;i++){
+  const [a]=await Promise.all([state(),state()])
+  assert.ok(!('mcx' in a))
+  assert.equal(a.usage.v2,calls)
+  now+=3000
+ }
+ assert.equal(calls,5)
+ assert.ok(urls.every(u=>u.pathname==='/v2/market-quote/quotes'&&u.searchParams.get('instrument_key').split(',').length===16&&!u.href.includes('MCX')))
+ bad=true
+ assert.equal((await state()).usage.v2,5)
+ assert.equal(calls,6)
+ now+=59000;await state();assert.equal(calls,6)
+ now+=1000;await state();assert.equal(calls,7)
+ now=Date.UTC(2026,11,24,15)
+ assert.equal((await state()).usage.v2,0)
+ assert.equal(calls,7)
+ assert.equal((await d.fetch(new Request('https://desk.test/mcx'))).status,404)
+})
+test('archived commodity rows cannot start a desk or affect equity books',async()=>{
+ const ctx=context(),sql=ctx.storage.sql
+ sql.exec('CREATE TABLE commodities (id TEXT PRIMARY KEY,payload TEXT)')
+ sql.exec('INSERT INTO commodities VALUES(?,?)','current','{"active":true}')
+ sql.exec('CREATE TABLE paper_lab (id TEXT PRIMARY KEY,payload TEXT)')
+ sql.exec('INSERT INTO paper_lab VALUES(?,?)','MCX','{"books":[]}')
+ const d=new PaperDesk(ctx,{})
+ assert.deepEqual(d.lab.view(),[])
+ assert.equal(d.mcx,undefined)
+ assert.equal(sql.exec('SELECT payload FROM commodities').one().payload,'{"active":true}')
 })

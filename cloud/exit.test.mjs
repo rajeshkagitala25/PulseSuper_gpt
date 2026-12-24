@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {Book,analyse} from '../dist/engine.js'
 import {createRequire} from 'node:module'
 import {DatabaseSync} from 'node:sqlite'
-import {PaperDesk,mcxPaper} from '../standalone/worker.mjs'
+import {PaperDesk} from '../standalone/worker.mjs'
 const require=createRequire(import.meta.url)
 const start=Date.UTC(2026,11,23,3,45)
 const setup={eligible:true,entry:100,stop:95,target:107,askSize:6000}
@@ -37,14 +37,6 @@ test('15:15 cancels entries, 15:30 liquidates only at fresh bids with available 
  e([3,100,end,99,100,1000,10,0],end);assert.equal(b.open.length,1)
  e([3,100,end+1,99,100,1000,10,1],end+1);assert.equal(b.open[0].qty,2)
  e([3,100,end+2,98,100,1000,10,2],end+2);assert.equal(b.log[0].exiting,'Session close')
-})
-test('MCX above ₹500 risk and over five entries can fill one affordable lot at its proposed levels',()=>{
- const t=Date.UTC(2026,11,22,14),r={asset:'NATURALGAS',key:'g',expiry:t+5*86400000,mult:1250,tick:.1,price:300}
- const a={key:'g',created:t-100,until:t+10000,trigger:300,stop:297,target:307,mult:1250}
- const b={day:'2026-12-22',net:-2000,losses:4,count:6,open:[],armed:[a],log:[]}
- mcxPaper(b,r,{bid:299.9,ask:300,bidQty:1,askQty:1,volume:300},t)
- assert.equal(b.open[0].stop,297);assert.equal(b.open[0].target,307)
- assert.equal(b.count,7)
 })
 test('manual limits persist across restart and the 15:30 timer preserves unfilled exits',async t=>{
  let now=Date.UTC(2026,11,23,9,57)

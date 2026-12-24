@@ -1,17 +1,28 @@
+function currentMonth(expiry,now){
+ return Number.isSafeInteger(expiry)&&expiry>now&&day(expiry).slice(0,7)===day(now).slice(0,7)
+}
+// Use exchange-listed expiries, including holiday shifts and month-end weekly dates.
+export function allowedExpiry(symbol,expiry,now){
+ if(!Number.isSafeInteger(expiry)||expiry<=now)return false
+ if(symbol==='BANKNIFTY')return currentMonth(expiry,now)
+ if(symbol!=='NIFTY'&&symbol!=='SENSEX')return false
+ const week=t=>Math.floor((t+19800000+3*86400000)/604800000)
+ return week(now)===week(expiry)
+}
 // Bundled by standalone.cjs. All prices and depth originate in the broker adapter.
 const labMinute=t=>Math.floor(t/60000+330)%1440
 const paise=n=>Math.round(n*100)/100
-const bounds=segment=>segment==='MCX'?[540,1350,1370,1439]:[555,915,930,935]
+const bounds=()=>[555,915,930,935]
 const positive=n=>Number.isFinite(n)&&n>0
 
 // Standard intraday estimate. One entry and one exit order, including partial executions.
 // https://upstox.com/brokerage-charges/  Recheck against the owner's contract notes.
 export function tariff(segment,buy,sell){
- const futures=segment==='MCX',rate=futures?.0005:.001
+ const rate=.001
  const brokerage=Math.min(20,buy*rate)+Math.min(20,sell*rate)
- const exchange=(buy+sell)*(futures?.000021:.0000307)
- const levy=sell*(futures?.0001:.00025),stamp=buy*(futures?.00002:.00003)
- const sebi=(buy+sell)*.000001,ipft=futures?0:(buy+sell)*1e-9
+ const exchange=(buy+sell)*.0000307
+ const levy=sell*.00025,stamp=buy*.00003
+ const sebi=(buy+sell)*.000001,ipft=(buy+sell)*1e-9
  const gst=.18*(brokerage+exchange+ipft)
  return {brokerage,exchange,levy,stamp,sebi,ipft,gst,total:paise(brokerage+exchange+levy+stamp+sebi+ipft+gst)}
 }
@@ -59,8 +70,8 @@ function sizeOrder(b,p,q,capped){
  const {ask,bid,mult,segment}=q
  if(!(positive(ask)&&ask>=bid&&positive(q.askQty)&&(ask-bid)/bid<=.001&&ask>=p.trigger&&ask<=p.trigger*1.001))return 'Price or depth'
  if(!(positive(p.stop)&&p.stop<bid&&p.target>ask&&positive(mult)&&positive(p.vol)))return 'Invalid plan'
- const free=cash(b),budget=segment==='MCX'?free:Math.min(free,500000*(.15+.25*p.rank))
- let n=Math.min(segment==='MCX'?1:Math.floor(q.askQty),Math.floor(budget/(ask*mult*1.002)))
+ const free=cash(b),budget=Math.min(free,500000*(.15+.25*p.rank))
+ let n=Math.min(Math.floor(q.askQty),Math.floor(budget/(ask*mult*1.002)))
  if(capped)n=Math.min(n,Math.floor(500/((ask-p.stop+ask*.002)*mult)))
  if(n<1)return 'Cash or risk cap'
  const size=n*mult,buy=ask*size
@@ -107,9 +118,7 @@ function exposure(b,q,t,capped){
  if(b.open.some(o=>o.group===q.group))return 'Overlap'
  if(b.open.some(o=>o.exit||t-o.time>5000))return 'Stale or exiting'
  if(t<b.cool[q.key])return 'Cooldown'
- if(q.contract&&!allowedExpiry(q.segment==='MCX'?'MCX':q.contract.asset_symbol,q.contract.expiry,t))return 'Outside expiry window'
- if(q.segment==='MCX'&&!currentMonth(q.expiry,t))return 'Outside current month'
- if(q.segment==='MCX'&&!(q.expiry>t+86400000))return 'Expiry'
+ if(q.contract&&!allowedExpiry(q.contract.asset_symbol,q.contract.expiry,t))return 'Outside expiry window'
 }
 function bookView(b,now){
  return {id:b.id,count:b.count,net:b.net,marked:markBook(b),free:paise(cash(b)),fees:b.fees,
@@ -123,6 +132,7 @@ export class DecisionLab{
   this.states={}
   sql.exec('CREATE TABLE IF NOT EXISTS paper_lab (id TEXT PRIMARY KEY, payload TEXT)')
   for(const {id,payload} of sql.exec('SELECT id,payload FROM paper_lab').toArray()){
+   if(id!=='Equity')continue
    const s=this.states[id]=JSON.parse(payload)
    for(const b of s.books)b.queue=[]
   }
@@ -169,6 +179,7 @@ export class DecisionLab{
   }
  }
  frame(segment,rows,{blocked=false,capped=false,stop=false}={},now=Date.now()){
+  if(segment!=='Equity')return
   const [open,cut,close,end]=bounds(segment),minute=labMinute(now)
   if(!rows.length||minute<open||minute>=end)return
   const s=this.start(segment,now),batch=[]
@@ -281,16 +292,6 @@ export class DecisionLab{
 function labRun(desk,fn){
  if(!desk.lab||desk.labFault)return
  try{return fn(desk.lab)}catch{desk.labFault='Paper challengers suspended · inspect checkpoint and processing errors'}
-}
-function mcxLabRows(updates){
- return updates.map(([r,q,t,boundary])=>{
-  let signal
-  if(boundary&&r.bars?.length>=31){
-   const avg=r.vol.slice(0,-1).reduce((v,n)=>v+n,0)/10
-   signal={...baseEngine.analyse(r.bars,r.ranges),relative:avg>0?r.vol.at(-1)/avg:0}
-  }
-  return {...q,key:r.key,name:r.name,group:mcxGroup(r.asset),expiry:r.expiry,mult:r.mult,t,a:r.bars,signal}
- })
 }
 function labControl(segment,a){
  let fees=0,net=0,marked=0

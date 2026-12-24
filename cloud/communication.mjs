@@ -39,7 +39,7 @@ function guarded(d,fn){
 function audit(d,segment,action,data={},ref='',priority=1,id=crypto.randomUUID(),ts=Date.now()){
  guarded(d,()=>{
   const send=priority&&slackHook(d.env)
-  const detail=JSON.stringify({agent:segment==='System'?'Communication':segment==='MCX'?'MCX rules':'Lead',
+  const detail=JSON.stringify({agent:segment==='System'?'Communication':'Lead',
    policy:d.capped?'capped':'unlimited',model:segment==='Equity'?d.engine?.active?.version||'Rules':undefined,...data})
   d.ctx.storage.sql.exec('INSERT OR IGNORE INTO audit(id,ts,segment,action,ref,detail,delivery,due,priority) VALUES(?,?,?,?,?,?,?,?,?)',
    id,ts,segment,action,ref,detail,send?'queued':'local',Date.now(),priority)
@@ -75,35 +75,14 @@ function rejection(d,segment,instrument,t,reason,s={}){
  d.reasons.set(k,reason)
  audit(d,segment,'Filtered',{instrument,reason,score:s.quality,checks:s.checks,strategy:s.strategy},'',0,k+'/'+t,t)
 }
-function cancelPending(d,orders,reason){
- guarded(d,()=>{
-  for(const o of orders)tradeAudit(d,'MCX','Cancelled',o,Date.now(),reason)
- })
-}
-function observeCommodity(d,r,q,t){
- const b=d.mcx.book,match=x=>x.key===r.key
- const pending=b.armed,prior=pending.find(match),open=b.open.find(match),stop=open?.stop,min=r.min
- const changed=mcxPaper(b,r,q,t)
- if(changed)saveMcx(d)
- guarded(d,()=>{
-  const after=b.open.find(match),armed=b.armed.find(match)
-  for(const x of pending)if(!b.armed.includes(x)&&!(after?.key===x.key&&after.created===x.created))
-   tradeAudit(d,'MCX','Cancelled',x,t,x.until<t?'Expired':x===prior?r.reason:b.lock||'Removed')
-  if(open&&!after)tradeAudit(d,'MCX','Closed',b.log[0],t,b.log[0].exitReason)
-  else if(!open&&after)tradeAudit(d,'MCX','Opened',after,t,r.reason)
-  else if(open&&stop!==open.stop)tradeAudit(d,'MCX','Trailing',open,t,'Cost cover')
-  else if(armed&&!prior)tradeAudit(d,'MCX','Armed',armed,t,r.reason)
-  else if(!open&&!armed&&min!==r.min&&r.bars?.length>=30)rejection(d,'MCX',r.name,t,r.reason)
- })
-}
 function feedState(d,segment,now){
- const equity=segment==='Equity',f=equity?d:d.mcx,b=equity?d.engine?.book:f?.book
- const live=equity?sessionWindow(now):f?.active&&mcxHours(now)
- const last=equity?d.meter?.last:Math.max(0,...(f?.rows||[]).map(r=>r.processed||0))
- const stale=b?.open.some(o=>(!f?.ws&&!depthFresh(f,now))||!(Math.abs(now-(equity?b.last[o.i]:o.time))<=5000))
- const status=stale?'Stale open position':!live?(equity||f?.active?'Outside session':'Disabled'):
+ const f=d,b=d.engine?.book
+ const live=sessionWindow(now)
+ const last=d.meter?.last
+ const stale=b?.open.some(o=>(!f?.ws&&!depthFresh(f,now))||!(Math.abs(now-(b.last[o.i]))<=5000))
+ const status=stale?'Stale open position':!live?'Outside session':
   !f?.ws?(depthFresh(f,now)?'Sampled V3 depth':'Offline'):!last?'Waiting for ticks':now-last>5000?'Stale feed':'Receiving ticks'
- return {status,reason:f?.status,ageMs:last?now-last:undefined,p95:d.meter&&equity?d.meter.summary().p95:undefined,
+ return {status,reason:f?.status,ageMs:last?now-last:undefined,p95:d.meter?d.meter.summary().p95:undefined,
   lock:b?.lock||b?.lockReason||(b?.userStop?'User stop':undefined),open:b?.open.length||0}
 }
 function heartbeat(d){
@@ -114,7 +93,7 @@ function heartbeat(d){
    const pending=book.events.filter(x=>x.seq>(d.lastEvent??0)).reverse()
    if(pending.length)equityEvents(d,{book,transitions:pending})
   }
-  for(const segment of ['Equity','MCX']){
+  for(const segment of ['Equity'] ){
    const info=feedState(d,segment,now),key=info.status+' '+info.lock
    if(d.seenHealth[segment]!==key){
     d.seenHealth[segment]=key
@@ -122,7 +101,7 @@ function heartbeat(d){
    }
   }
   const minute=Math.floor(now/60000+330)%1440
-  for(const [segment,end] of [['Equity',935],['MCX',1435]]){
+  for(const [segment,end] of [['Equity',935]]){
    const key=segment+'/'+day(now)
    if(minute<end||d[segment+'Report']===key||new Date(now+19800000).getUTCDay()%6===0)continue
    const report=ledgerReport(d,1,segment)
@@ -147,14 +126,14 @@ async function deliver(d){
  const {url}=slackConfig(d.env)
  if(!url)return
  const sql=d.ctx.storage.sql,now=Date.now()
- const next=()=>sql.exec("SELECT MIN(due) AS due FROM audit WHERE delivery='queued'").toArray()[0]?.due
+ const next=()=>sql.exec("SELECT MIN(due) AS due FROM audit WHERE segment IN ('Equity','System') AND delivery='queued'").toArray()[0]?.due
  const rate=()=>sql.exec('SELECT next FROM slack_rate WHERE id=1').toArray()[0]?.next||0
  if(next()==null)return
  if(rate()<=now){
-  const batch=sql.exec("SELECT * FROM audit WHERE delivery='queued' AND due<=? ORDER BY priority DESC,ts,rowid LIMIT 4",now).toArray()
+  const batch=sql.exec("SELECT * FROM audit WHERE segment IN ('Equity','System') AND delivery='queued' AND due<=? ORDER BY priority DESC,ts,rowid LIMIT 4",now).toArray()
   if(batch.length){
    sql.exec('INSERT OR REPLACE INTO slack_rate VALUES(1,?)',now+1100)
-   await scheduleMcx(d,8000)
+   await scheduleDesk(d,8000)
    let ok=false,retry=true,delay=0,outcome='Network error'
    try{
     const text='PulseSuper · PAPER ONLY\n'+batch.map(describe).join('\n')
@@ -176,7 +155,7 @@ async function deliver(d){
   }
  }
  const due=next()
- if(due!=null)await scheduleMcx(d,Math.max(1100,Math.max(due,rate())-Date.now()))
+ if(due!=null)await scheduleDesk(d,Math.max(1100,Math.max(due,rate())-Date.now()))
 }
 
 function savedEquity(d){
@@ -185,15 +164,14 @@ function savedEquity(d){
 }
 function ledgerReport(d,days,only,mode){
  const now=Date.now(),today=day(now),from=day(now-86400000*(days-1)),sql=d.ctx.storage.sql
- return [days===1?today:from+' to '+today,...(only?[only]:['Equity','MCX']).map(segment=>{
-  const eq=segment==='Equity',books=new Map()
-  const rows=sql.exec(eq?'SELECT day AS k,snapshot AS data FROM sessions WHERE day BETWEEN ? AND ?':
-   'SELECT id AS k,payload AS data FROM commodities WHERE id BETWEEN ? AND ?',from,today).toArray()
+ return [days===1?today:from+' to '+today,...(only?[only]:['Equity'] ).map(segment=>{
+  const books=new Map()
+  const rows=sql.exec('SELECT day AS k,snapshot AS data FROM sessions WHERE day BETWEEN ? AND ?',from,today).toArray()
   for(const row of rows)books.set(row.k,JSON.parse(row.data).book)
-  const live=eq?d.engine?.book:d.mcx?.book,key=eq?d.date:live?.day
+  const live=d.engine?.book,key=d.date
   if(live&&key>=from&&key<=today)books.set(key,live)
   const a=[...books.values()],log=a.flatMap(b=>b.log),wins=log.filter(o=>o.net>0).length
-  const net=a.reduce((n,b)=>n+(eq?b.pnl:b.net),0)
+  const net=a.reduce((n,b)=>n+b.pnl,0)
   if(mode==='accuracy'){
    const losses=log.filter(o=>o.net<0).length
    return segment+' · '+(!log.length?'No closed trades · win rate unmeasured':
@@ -207,16 +185,15 @@ function ledgerReport(d,days,only,mode){
 function queryDesk(d,text){
  const sql=d.ctx.storage.sql,cmd=text.toLowerCase(),now=Date.now()
  if(cmd==='status'){
-  const eq=d.engine?.book||savedEquity(d).book,mcx=d.mcx?.book
+  const eq=d.engine?.book||savedEquity(d).book
   return ['Desk status · '+istTime(now),
    'Equity · '+(sessionWindow(now)?d.status:'Outside session')+' · '+(eq?.open.length||0)+' open'+(eq?.userStop&&d.engine?' · stopped':''),
-   'MCX · '+(d.mcx?.active?'listener enabled':'disabled')+' · '+(mcx?.open.length||0)+' open',
    'Paper limits '+(d.capped?'capped':'unlimited')+' · max 2 control positions, 4 per challenger'].join('\n')
  }
  if(cmd==='health'){
   const check=sql.exec("SELECT detail FROM audit WHERE id=?",'preflight/'+day(now)).toArray()[0]
-  return ['Feed health · '+istTime(now),'08:50 IST check (historical) · '+(check?JSON.parse(check.detail).reason:'No result today'),...['Equity','MCX'].map(k=>{
-   const v=feedState(d,k,now),connected=k==='Equity'?d.ws:d.mcx?.ws
+  return ['Feed health · '+istTime(now),'08:50 IST check (historical) · '+(check?JSON.parse(check.detail).reason:'No result today'),...['Equity'] .map(k=>{
+   const v=feedState(d,k,now),connected=d.ws
    const seconds=Math.max(0,Math.floor(v.ageMs/1000))
    const age=seconds>=3600?Math.floor(seconds/3600)+'h '+Math.floor(seconds%3600/60)+'m':seconds>=60?Math.floor(seconds/60)+'m '+seconds%60+'s':seconds+'s'
    return [k,v.status,connected?'socket connected':'socket offline',v.reason!==v.status?v.reason:'',v.ageMs!=null?'last tick '+age+' ago':'no ticks observed',v.p95!=null?'p95 '+v.p95+' ms':'',v.lock].filter(Boolean).join(' · ')
@@ -227,24 +204,23 @@ function queryDesk(d,text){
  if(['report','report daily','report weekly'].includes(cmd))return 'Paper report · '+ledgerReport(d,cmd==='report weekly'?7:1)
  if(cmd==='positions'){
   const eq=d.engine?.book||savedEquity(d).book
-  return [...(eq?.open||[]),...(d.mcx?.book.open||[])].map(o=>[tradeRef(o),o.name||names[o.i],'entry '+o.entry,'stop '+o.stop,'target '+o.target,
+  return [...(eq?.open||[])].map(o=>[tradeRef(o),o.name||names[o.i],'entry '+o.entry,'stop '+o.stop,'target '+o.target,
    o.qty?o.qty+' remaining':'1 lot',o.exiting||o.exitReason].filter(Boolean).join(' · ')).join('\n')||'No open paper positions'
  }
  if(/^trend [a-z0-9 ]{1,32}$/.test(cmd)){
   let key=cmd.slice(6).replaceAll(' ','').toUpperCase()
   if(key==='NIFTY')key='NIFTY50'
   const i=names.findIndex(n=>n.replaceAll(' ','')===key),b=d.engine?.bars.get(i)
-  const r=i<0?d.mcx?.rows.find(x=>x.asset===key):null
-  const a=r?.bars||b?.a,t=r?.processed||d.engine?.book.last[i]
+  const a=b?.a,t=d.engine?.book.last[i]
   if(!t||!a?.length)return 'No current bars for this instrument'
-  return [r?.name||names[i],now-t>5000?'STALE':'Last observation',istTime(t),a.length>=30?baseEngine.analyse(a,r?.ranges||b?.ranges).regime:'Warming up',r?.reason||b?.signal?.reason].filter(Boolean).join(' · ')
+  return [names[i],now-t>5000?'STALE':'Last observation',istTime(t),a.length>=30?baseEngine.analyse(a,b?.ranges).regime:'Warming up',b?.signal?.reason].filter(Boolean).join(' · ')
  }
  if(cmd==='rejected'||/^explain [a-z0-9-]{1,80}$/.test(cmd)){
-  const rows=cmd==='rejected'?sql.exec("SELECT * FROM audit WHERE action IN ('Filtered','Rejected','Cancelled') ORDER BY ts DESC LIMIT 6"):
-   sql.exec('SELECT * FROM audit WHERE ref=? COLLATE NOCASE ORDER BY ts DESC LIMIT 6',cmd.slice(8))
+  const rows=cmd==='rejected'?sql.exec("SELECT * FROM audit WHERE segment='Equity' AND action IN ('Filtered','Rejected','Cancelled') ORDER BY ts DESC LIMIT 6"):
+   sql.exec("SELECT * FROM audit WHERE segment='Equity' AND ref=? COLLATE NOCASE ORDER BY ts DESC LIMIT 6",cmd.slice(8))
   return rows.toArray().map(describe).join('\n')||'No matching audit events'
  }
- return 'Read only · /pulse status | health | positions | pnl | trend nifty | trend naturalgas | explain <trade-id> | accuracy | rejected | report weekly'
+ return 'Read only · /pulse status | health | positions | pnl | trend nifty | explain <trade-id> | accuracy | rejected | report weekly'
 }
 async function slackCommand(d,req){
  const env=d.env,deny=()=>reply({},403)
@@ -279,6 +255,6 @@ async function slackCommand(d,req){
 }
 function auditPage(d,url,req){
  const q=(url.searchParams.get('q')||'').trim().slice(0,80),before=Number(url.searchParams.get('before'))||Number.MAX_SAFE_INTEGER
- const rows=d.ctx.storage.sql.exec("SELECT rowid AS cursor,* FROM audit WHERE rowid<? AND (?='' OR instr(lower(segment||' '||action||' '||ref||' '||detail||' '||delivery),lower(?))>0) ORDER BY rowid DESC LIMIT 100",before,q,q).toArray()
+ const rows=d.ctx.storage.sql.exec("SELECT rowid AS cursor,* FROM audit WHERE segment IN ('Equity','System') AND rowid<? AND (?='' OR instr(lower(segment||' '||action||' '||ref||' '||detail||' '||delivery),lower(?))>0) ORDER BY rowid DESC LIMIT 100",before,q,q).toArray()
  return reply({diagnostics:slackDiagnostics(d,req),alerts:slackHook(d.env),alertIssue:slackConfig(d.env).issue,commands:slackReady(d.env),fault:!!d.auditFault,rows:rows.map(r=>({...r,summary:describe(r),detail:JSON.parse(r.detail)}))})
 }

@@ -1,3 +1,7 @@
+async function scheduleDesk(desk,ms){
+ const storage=desk.ctx.storage,at=Date.now()+ms,prior=await storage.getAlarm()
+ if(!prior||prior>at||prior<=Date.now())await storage.setAlarm(at)
+}
 // One Durable Object per installation. The object, not the browser, owns the socket.
 function dbAdapter(sql){
  return {prepare(query){
@@ -49,7 +53,7 @@ async function openSocket(raw,verifyOnly=false){
  if(verifyOnly)return
  return upgradeSigned(url)
 }
-const feedHeaders={Upgrade:'websocket','User-Agent':'PulseSuper/17 (paper market data)'}
+const feedHeaders={Upgrade:'websocket','User-Agent':'PulseSuper/19 (paper market data)'}
 function socketFailure(res,stage,code){
  const detail=typeof code==='string'&&/^UDAPI[0-9]{1,10}$/.test(code)?' · '+code:''
  const id=res.headers?.get('x-request-id')||res.headers?.get('cf-ray')
@@ -109,7 +113,7 @@ function subscribe(ws,instrumentKeys=wire.keys,mode='full'){
   ws.send(new TextEncoder().encode(JSON.stringify({guid:crypto.randomUUID(),method:'sub',data:{mode,instrumentKeys}})))
  }catch{throw new FeedFailure('V3 connected. Could not send the subscription.')}
 }
-// One underlying socket. Each segment retains its own keys, lifecycle and decoder.
+// One equity subscription per desk.
 async function feedChannel(desk){
  if(!desk.upstream){
   const pending=connectV3(desk).then(ws=>{
@@ -153,18 +157,26 @@ async function feedChannel(desk){
  return ch
 }
 // Read-only snapshots are returned separately and never enter the decision engine.
-async function snapshots(desk,now,mcx){
- const eq=sessionWindow(now)&&!desk.ws
- const commodity=mcx?.active&&!mcx.connected&&mcxHours(now)
- if(!eq&&!commodity)return null
- const keys=[...(eq?wire.keys:[]),...(commodity?mcx.rows.map(r=>r.key):[])]
+function quoteCount(d,kind,record=false){
+ const now=Date.now()
+ d.usage??={}
+ const list=d.usage[kind]=(d.usage[kind]||[]).filter(t=>t>now-60000)
+ if(record)list.push(now)
+ return list.length
+}
+function quoteUsage(d){return {v2:quoteCount(d,'v2'),v3:quoteCount(d,'v3')}}
+async function snapshots(desk,now){
+ if(!sessionWindow(now)||desk.ws)return null
+ const keys=wire.keys
  if(!keys.length)return null
  if(desk.snapshotPending)return desk.snapshotPending
  if(now<desk.snapshotRetry)return desk.backup
  desk.snapshotRetry=now+10000
  desk.snapshotPending=(async()=>{
   try{
-   const r=await brokerFetch('Market quotes','https://api.upstox.com/v2/market-quote/quotes?instrument_key='+encodeURIComponent(keys.join(',')),{Authorization:'Bearer '+feedToken(activeCredential(desk)),Accept:'application/json'})
+   const token=feedToken(activeCredential(desk))
+   quoteCount(desk,'v2',true)
+   const r=await brokerFetch('Market quotes','https://api.upstox.com/v2/market-quote/quotes?instrument_key='+encodeURIComponent(keys.join(',')),{Authorization:'Bearer '+token,Accept:'application/json'})
    if(!r.ok){desk.snapshotRetry=now+60000;return {error:'Quote API HTTP '+r.status}}
    const prices={}
    for(const q of Object.values((await r.json()).data||{})){
@@ -186,7 +198,6 @@ export class PaperDesk{
   this.depthMode=depthEnabled(this)
   this.capped=ctx.storage.sql.exec("SELECT value FROM controls WHERE name='limits'").toArray()[0]?.value==='capped'
   guarded(this,()=>auditInit(this))
-  initMcx(this)
   try{this.lab=new DecisionLab(ctx.storage.sql)}catch{this.labFault='Cannot restore paper challenger ledgers'}
   this.applyLimits(this.capped)
   this.status='Waiting for scheduled session'
@@ -194,27 +205,21 @@ export class PaperDesk{
  applyLimits(capped){
   this.capped=capped
   this.engine?.book.setLimits(capped)
-  if(this.mcx){
-   const b=this.mcx.book
-   b.capped=capped
-   if(!capped&&b.lock==='Loss lock')delete b.lock
-  }
  }
  async verifyBroker(){
    try{
-    if(this.ws||this.mcx?.ws){
+    if(this.ws){
 
      await openSocket(activeCredential(this),true)
-     return reply({message:Math.max(this.meter?.last||0,this.mcx?.lastQuote||0)>Date.now()-5000?'Authorisation passed · recent V3 quotes received':'Authorisation passed · waiting for fresh V3 quotes.'})
+     return reply({message:(this.meter?.last||0)>Date.now()-5000?'Authorisation passed · recent V3 quotes received':'Authorisation passed · waiting for fresh V3 quotes.'})
     }
-    if(sessionWindow(Date.now())||this.mcx?.active){
-     if(this.mcx?.active)this.mcx.retry=0
+    if(sessionWindow(Date.now())){
      this.streamRetry=0
      await this.wake()
-     if(!this.ws&&!this.mcx?.ws&&this.depthResult?.count&&Date.now()-this.depthResult.at<=5000){
+     if(!this.ws&&this.depthResult?.count&&Date.now()-this.depthResult.at<=5000){
       return reply({message:'Stream unavailable · '+this.depthResult.count+' fresh V3 books · '+(this.depthMode?'sampled paper mode':'display only')})
      }
-     if(!this.ws&&!this.mcx?.ws)return reply({message:sessionWindow(Date.now())?this.status:this.mcx?.status},502)
+     if(!this.ws)return reply({message:this.status},502)
      return reply({message:'V3 reconnected · waiting for fresh quotes.'})
     }
     const ws=await connectV3(this)
@@ -251,7 +256,6 @@ export class PaperDesk{
    else await this.wake()
    return reply({ok:true})
   }
-  if(path==='/mcx')return mcxControl(this,req)
   if(path==='/verify'){
    if(req.method!=='POST'||req.headers.get('origin')!==new URL(req.url).origin)return reply({},403)
    return this.verifyBroker()
@@ -259,11 +263,6 @@ export class PaperDesk{
   if(!['/','/state','/control','/session'].includes(path))return reply({},404)
   if(path==='/state'){
    if(sessionWindow(Date.now())&&!this.ws&&!this.busy&&!await this.ctx.storage.getAlarm())await this.ctx.storage.setAlarm(Date.now()+500)
-   if(!this.mcx){
-    this.mcx={active:true,rows:contractsFor(mcxCatalog,Date.now()),book:newPaper(Date.now()),status:'Starting',attempts:0}
-    saveMcx(this)
-   }
-   if(this.mcx.active&&!this.mcx.ws&&!this.mcx.connecting)await scheduleMcx(this,Math.max(500,(this.mcx.retry||0)-Date.now()))
    const state=await this.api('/state')
    if(this.engine&&state.snapshot&&state.day===this.date){
     state.snapshot.book=this.engine.book
@@ -272,15 +271,13 @@ export class PaperDesk{
     for(const [i,b] of this.engine.bars)Object.assign(state.snapshot.rows[i],{price:b.p,t:b.priceTime??this.engine.book.last[i]})
    }
    if(state.snapshot)delete state.snapshot.bars
-   const mcx=mcxState(this)
    const lab=labRun(this,l=>l.view().map(s=>{
-    const a=s.segment==='MCX'?mcx?.book:state.snapshot?.book
-    return {...s,control:a&&s.date===(s.segment==='MCX'?a.day:state.day)?labControl(s.segment,a):null}
+    const a=state.snapshot?.book
+    return {...s,control:a&&s.date===state.day?labControl(s.segment,a):null}
    }))
    const depth=depthInfo(this,Date.now())
-   if(depth.mcx&&mcx){mcx.connected=true;mcx.status='Sampled V3 depth · stream retry scheduled'}
    const sampled=depth.active&&Object.keys(this.depthResult.prices||{}).length
-   return reply({...state,depth,notifier:notifierState(this),backup:sampled?{prices:this.depthResult.prices,sampled:true}:await snapshots(this,Date.now(),mcx),build:dashboardBuild,runner:this.status,mcx,lab:{fault:this.labFault,segments:lab}})
+   return reply({...state,depth,notifier:notifierState(this),backup:sampled?{prices:this.depthResult.prices,sampled:true}:await snapshots(this,Date.now()),build:dashboardBuild,runner:this.status,usage:quoteUsage(this),lab:{fault:this.labFault,segments:lab}})
   }
   const headers=new Headers(req.headers)
   headers.set('oai-authenticated-user-id','owner')
@@ -344,14 +341,13 @@ export class PaperDesk{
   await this.notifierReady
   if(this.busy)return this.busy
   labRun(this,l=>l.clock(Date.now()))
-  this.busy=Promise.allSettled([this.run(),maintainMcx(this)]).then(async results=>{
+  this.busy=this.run().then(async()=>{
    try{await pollDepth(this)}catch{
     this.depthResult={at:Date.now(),count:0,error:'Depth processing interrupted'}
-    await scheduleMcx(this,5000)
+    await scheduleDesk(this,5000)
    }
    heartbeat(this)
-   if(this.mcx?.active)await scheduleMcx(this,15000)
-   for(const result of results)if(result.status==="rejected")throw result.reason
+
   }).finally(()=>this.busy=null)
   return this.busy
  }

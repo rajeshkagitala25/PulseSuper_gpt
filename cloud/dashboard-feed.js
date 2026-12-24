@@ -10,15 +10,6 @@ function screenPaint(){
  for(const [key,[price,t]] of livePrices){
   const fresh=Math.abs(now-t)<=5000
   if(now-t>30000){livePrices.delete(key);continue}
-  if(typeof key==='string'){
-   if(!mcxData?.active||!mcxData.connected)continue
-   const index=mcxData.rows.findIndex(r=>r.key===key)
-   if(index<0||mcxData.rows[index].time>t)continue
-   const card=$('mcxRows').children[index]
-   set(card?.querySelector('b'),quoteFormat.format(price))
-   set(card?.querySelector('small'),(fresh?'Live':'Stale')+' · '+quoteClock.format(t)+' IST')
-   continue
-  }
   const row=data?.snapshot?.rows?.[key]
   if(row?.t>t||backupQuote(equityKeys[key],t))continue
   const value=quoteFormat.format(price)
@@ -33,7 +24,7 @@ function screenPaint(){
   if(+$('pick').value===key)set($('quote'),value+' · '+quoteClock.format(t)+(fresh?'':' · stale'))
  }
  const age=now-lastQuote
- set($('screenFeed'),data?.depth?.active&&(data.depth.eq||data.depth.mcx)?'Sampled V3 depth · only validated books enter paper trading':data?.backup?'Backup prices excluded from trading and P&L':screenSocket?.readyState!==1?'Quotes · snapshot fallback':
+ set($('screenFeed'),data?.depth?.active&&data.depth.eq?'Sampled V3 depth · only validated books enter paper trading':data?.backup?'Backup prices excluded from trading and P&L':screenSocket?.readyState!==1?'Quotes · snapshot fallback':
   !lastQuote?'Dashboard connected · waiting for ticks':age>5000?'Quote stream · no fresh ticks':
   'Live quotes · frame age ~'+Math.max(0,Math.round(age/100)*100)+' ms ago')
 }

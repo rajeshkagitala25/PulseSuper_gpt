@@ -24,9 +24,9 @@ function trade(l){
  return l.states.Equity.books[0]
 }
 test('fees use segment terms, cap brokerage per order and apply sell-only tax',()=>{
- const a=tariff('Equity',100000,101000),c=tariff('MCX',100000,101000)
- assert.equal(a.brokerage,40);assert.equal(a.levy,25.25);assert.equal(c.levy.toFixed(2),"10.10")
- assert.ok(c.total<a.total);assert.equal(tariff('Equity',5000,0).brokerage,5)
+ const a=tariff('Equity',100000,101000)
+ assert.equal(a.brokerage,40);assert.equal(a.levy,25.25)
+ assert.equal(tariff('Equity',5000,0).brokerage,5)
 })
 test('order is gated twice, consensus includes five horizons and weak upside vetoes',()=>{
  const l=make(),q=row(start,'a',signal)
@@ -77,13 +77,6 @@ test('owner stop and weakening across successive completed bars close positions'
  for(const t of [start+60000,start+120000])send(k,t,{signal:{...signal,regime:'Declining'}})
  assert.equal(v.log[0].reason,'Thesis failed')
 })
-test('MCX uses one affordable lot and separate clock',()=>{
- const l=make()
- for(const t of [start,start+1])l.frame('MCX',[row(t,'gold',t===start?signal:null,{expiry:start+5*86400000,mult:100})],{},t)
- const b=l.states.MCX.books[0]
- assert.equal(b.open[0].qty,1);l.clock(end);assert.ok(!b.open[0].exit)
- l.clock(end+440*60000);assert.equal(b.open[0].exit,'Session close')
-})
 test('train, hold out and freeze weights before independent forward qualification',()=>{
  const l=make(),s=l.start('Equity',start)
  function add(k){
@@ -123,9 +116,4 @@ test('built dashboard compiles and renders both waiting and active comparison st
  render({segments:l.view(start+8000)})
  assert.match(output.join(' '),/adaptive fallback/)
  assert.match(output.join(' '),/Stale/)
-})
-test('MCX rejects next-month fills in every challenger book',()=>{
- const l=make()
- for(const t of [start,start+1])l.frame('MCX',[row(t,'oil',t===start?signal:null,{expiry:Date.UTC(2027,0,19),mult:10})],{},t)
- for(const b of l.states.MCX.books){assert.equal(b.open.length,0);assert.equal(b.queue.length,0)}
 })
