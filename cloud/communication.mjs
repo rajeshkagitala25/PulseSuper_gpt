@@ -100,9 +100,9 @@ function feedState(d,segment,now){
  const equity=segment==='Equity',f=equity?d:d.mcx,b=equity?d.engine?.book:f?.book
  const live=equity?sessionWindow(now):f?.active&&mcxHours(now)
  const last=equity?d.meter?.last:Math.max(0,...(f?.rows||[]).map(r=>r.processed||0))
- const stale=b?.open.some(o=>!f?.ws||!(Math.abs(now-(equity?b.last[o.i]:o.time))<=5000))
+ const stale=b?.open.some(o=>(!f?.ws&&!depthFresh(f,now))||!(Math.abs(now-(equity?b.last[o.i]:o.time))<=5000))
  const status=stale?'Stale open position':!live?(equity||f?.active?'Outside session':'Disabled'):
-  !f?.ws?'Offline':!last?'Waiting for ticks':now-last>5000?'Stale feed':'Receiving ticks'
+  !f?.ws?(depthFresh(f,now)?'Sampled V3 depth':'Offline'):!last?'Waiting for ticks':now-last>5000?'Stale feed':'Receiving ticks'
  return {status,reason:f?.status,ageMs:last?now-last:undefined,p95:d.meter&&equity?d.meter.summary().p95:undefined,
   lock:b?.lock||b?.lockReason||(b?.userStop?'User stop':undefined),open:b?.open.length||0}
 }

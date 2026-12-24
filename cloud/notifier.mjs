@@ -1,7 +1,7 @@
 // Owner configuration and the last verified token never enter session exports.
 const notifierPath='/upstox/notifier'
 function activeCredential(d){
- return d.authData?.expires>Date.now()?d.authData.token:d.env.UPSTOX_ANALYTICS_TOKEN
+ return d.authData?.expires>Date.now()?d.authData.token:(d.env.UPSTOX_ANALYTICS_TOKEN||d.env.UPSTOX_ACCESS_TOKEN)
 }
 async function notifierKey(d,salt){
  const enc=new TextEncoder()
@@ -56,7 +56,7 @@ async function restartFeeds(d){
  if(d.busy)await d.busy.catch(()=>{})
  d.disconnect()
  if(d.mcx?.active){dropMcx(d.mcx,'Reconnecting feed');d.mcx.retry=0}
- d.snapshotRetry=0
+ d.streamRetry=d.depthNext=d.snapshotRetry=0
  await d.ctx.storage.setAlarm(Date.now()+500)
 }
 async function notifierBody(req){

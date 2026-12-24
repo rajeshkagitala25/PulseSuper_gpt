@@ -8,7 +8,7 @@ const html=read('cloud/mobile.html').replace(/<section id=setup>.*?<\/section>/s
  .replace('/*EQUITY_KEYS*/[]',()=>JSON.stringify(require('./quotes.cjs').keys))
  .replace('<p id=latency>', '<p id=screenFeed>Connecting quote stream…</p><p id=latency>')
  .replace('<div class=cols>',()=>read('cloud/lab.html')+'<div class=cols>')
- .replace('function draw(){',()=>read('cloud/notifier-ui.js')+'\n'+read('cloud/lab-ui.js')+'\nfunction draw(){queuePaint();drawNotifier(data?.notifier);drawLab(data?.lab);')
+ .replace('function draw(){',()=>read('cloud/notifier-ui.js')+'\n'+read('cloud/lab-ui.js')+'\nfunction draw(){queuePaint();drawNotifier(data?.notifier);drawDepth(data?.depth);drawLab(data?.lab);')
  .replace('<div data-view=Settings hidden>',()=>'<div data-view=Settings hidden>'+read('cloud/notifier.html')+read('cloud/audit.html'))
  .replace('<div data-view=Markets',()=>read('cloud/mcx.html').replace('<!-- TRADES -->',()=>{
    const table=read('cloud/mobile.html').match(/<div id=positions .*?<\/table><\/div>/s)[0]
@@ -41,7 +41,7 @@ ${read('cloud/mcx.mjs')}
 ${read('cloud/communication.mjs')}
 ${read('cloud/dashboard-feed.mjs')}
 ${read('cloud/lab.mjs')}
-${read('cloud/notifier.mjs')}\n${read('cloud/always.mjs').replace('// LEARN',section('async function history','async function session')).replace('// SESSION',init)}
+${read('cloud/depth.mjs')+'\n'+read('cloud/notifier.mjs')}\n${read('cloud/always.mjs').replace('// LEARN',section('async function history','async function session')).replace('// SESSION',init)}
 `
 fs.mkdirSync('standalone',{recursive:true})
 fs.writeFileSync('standalone/worker.mjs',result)

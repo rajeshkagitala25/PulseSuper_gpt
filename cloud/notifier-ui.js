@@ -23,3 +23,22 @@ for(const [key,action] of [['renewSave','save'],['renewRequest','request'],['ren
   finally{$(key).disabled=false}
  }
 }
+
+function drawDepth(a){
+ if(!a)return
+ const button=$('depthToggle')
+ button.hidden=false
+ button.dataset.enabled=String(a.enabled)
+ button.textContent=a.enabled?'Use streaming only for paper fills':'Allow sampled depth for paper fills'
+ put('depthDetail',(a.enabled?'Enabled':'Display only')+' · '+(a.active?(a.error||a.count+' fresh two-sided books'):'Standby')+' · Streaming retries automatically. Sampling can miss price moves between checks.')
+}
+$('depthToggle').onclick=async()=>{
+ const button=$('depthToggle'),enabled=button.dataset.enabled!=='true'
+ button.disabled=true
+ try{
+  const r=await fetch('/depth-mode',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({enabled})})
+  if(!r.ok)throw Error()
+  await refresh()
+ }catch{put('depthDetail','Could not save preference. Check your connection.')}
+ finally{button.disabled=false}
+}

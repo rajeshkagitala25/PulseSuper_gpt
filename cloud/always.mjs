@@ -27,7 +27,7 @@ async function brokerFetch(stage,url,headers){
 }
 function feedToken(raw){
  const token=typeof raw==='string'?raw.trim().replace(/^Bearer\s+/i,'').trim():''
- if(!token)throw new FeedFailure('Missing UPSTOX_ANALYTICS_TOKEN. Set it in Production runtime secrets.')
+ if(!token)throw new FeedFailure('Missing UPSTOX credential. Check token renewal in Settings.')
  if(!/^[!-~]+$/.test(token)||/["']/.test(token)||token.length>8192)
   throw new FeedFailure('Invalid token format. Paste the raw Analytics Token without quotes or embedded spaces.')
  return token
@@ -182,6 +182,8 @@ export class PaperDesk{
   this.ctx=ctx;this.env=env;this.db=dbAdapter(ctx.storage.sql)
   for(const stmt of schema)ctx.storage.sql.exec(stmt)
   this.notifierReady=restoreNotifier(this).catch(()=>{this.authFault=true})
+  ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS depth_mode (id INTEGER PRIMARY KEY,enabled INTEGER)')
+  this.depthMode=depthEnabled(this)
   this.capped=ctx.storage.sql.exec("SELECT value FROM controls WHERE name='limits'").toArray()[0]?.value==='capped'
   guarded(this,()=>auditInit(this))
   initMcx(this)
@@ -207,7 +209,11 @@ export class PaperDesk{
     }
     if(sessionWindow(Date.now())||this.mcx?.active){
      if(this.mcx?.active)this.mcx.retry=0
+     this.streamRetry=0
      await this.wake()
+     if(!this.ws&&!this.mcx?.ws&&this.depthResult?.count&&Date.now()-this.depthResult.at<=5000){
+      return reply({message:'Stream unavailable · '+this.depthResult.count+' fresh V3 books · '+(this.depthMode?'sampled paper mode':'display only')})
+     }
      if(!this.ws&&!this.mcx?.ws)return reply({message:sessionWindow(Date.now())?this.status:this.mcx?.status},502)
      return reply({message:'V3 reconnected · waiting for fresh quotes.'})
     }
@@ -227,6 +233,7 @@ export class PaperDesk{
   const path=new URL(req.url).pathname
   await this.notifierReady
   if(path===notifierPath||path==='/upstox/setup')return notifierRoute(this,req)
+  if(path==='/depth-mode')return depthControl(this,req)
   if(path==='/quotes')return dashboardSocket(this,req)
   if(path==='/slack/commands')return slackCommand(this,req)
   if(path==='/slack/test'){
@@ -270,7 +277,10 @@ export class PaperDesk{
     const a=s.segment==='MCX'?mcx?.book:state.snapshot?.book
     return {...s,control:a&&s.date===(s.segment==='MCX'?a.day:state.day)?labControl(s.segment,a):null}
    }))
-   return reply({...state,notifier:notifierState(this),backup:await snapshots(this,Date.now(),mcx),build:dashboardBuild,runner:this.status,mcx,lab:{fault:this.labFault,segments:lab}})
+   const depth=depthInfo(this,Date.now())
+   if(depth.mcx&&mcx){mcx.connected=true;mcx.status='Sampled V3 depth · stream retry scheduled'}
+   const sampled=depth.active&&Object.keys(this.depthResult.prices||{}).length
+   return reply({...state,depth,notifier:notifierState(this),backup:sampled?{prices:this.depthResult.prices,sampled:true}:await snapshots(this,Date.now(),mcx),build:dashboardBuild,runner:this.status,mcx,lab:{fault:this.labFault,segments:lab}})
   }
   const headers=new Headers(req.headers)
   headers.set('oai-authenticated-user-id','owner')
@@ -300,8 +310,8 @@ export class PaperDesk{
   // SESSION
   this.lastEvent=saved?.book?.sequence||0
   this.engine=engine;this.meter=meter;this.date=date;this.save=sync
-  this.receive=event=>{
-   const ticks=wire.decode(new Uint8Array(event.data))
+  this.receive=event=>this.consumeTicks(wire.decode(new Uint8Array(event.data)))
+  this.consumeTicks=ticks=>{
    meter.record(ticks)
    engine.blocked=Date.now()-ok>25000
    const reviews=new Map()
@@ -335,6 +345,10 @@ export class PaperDesk{
   if(this.busy)return this.busy
   labRun(this,l=>l.clock(Date.now()))
   this.busy=Promise.allSettled([this.run(),maintainMcx(this)]).then(async results=>{
+   try{await pollDepth(this)}catch{
+    this.depthResult={at:Date.now(),count:0,error:'Depth processing interrupted'}
+    await scheduleMcx(this,5000)
+   }
    heartbeat(this)
    if(this.mcx?.active)await scheduleMcx(this,15000)
    for(const result of results)if(result.status==="rejected")throw result.reason
@@ -359,13 +373,14 @@ export class PaperDesk{
   try{
    if(!this.engine||this.date!==date){
     this.disconnect();this.engine=null;await this.init(date)
-   }else await this.save()
+   }else if(!(now<this.streamRetry&&now-this.lastPollSave<10000)){await this.save();this.lastPollSave=now}
    const local=new Date(now+19800000),minute=local.getUTCHours()*60+local.getUTCMinutes()
    const held=this.engine.book.open.map(o=>names[o.i]).concat(this.lab?.states.Equity?.books.flatMap(b=>b.open.map(o=>o.key))||[])
    const silent=held.some(key=>now-Math.max(this.connectedAt||0,this.depthBySymbol?.[key]||0)>60000)
    const stalled=minute>=556&&(silent||now-Math.max(this.connectedAt||0,this.lastDepth||0)>60000)
    if(this.ws&&(now-this.lastFrame>60000||stalled))this.disconnect()
    if(!this.ws){
+    if(now<this.streamRetry)return
     this.status='Connecting to Upstox'
     const ws=await feedChannel(this)
     this.ws=ws;this.connectedAt=this.lastFrame=Date.now()
@@ -379,9 +394,11 @@ export class PaperDesk{
     })
     ws.start(wire.keys)
    }
+   this.streamRetry=0;this.polledAt=0
    this.status='V3 socket connected'
   }catch(e){
    this.disconnect();this.status=e instanceof FeedFailure?safeFailure(e)+' Retry scheduled.':e.message==='Unresolved prior position'?'Prior paper position unresolved':'Check credentials or storage · retry scheduled'
+   if(this.status.includes('HTTP 403'))this.streamRetry=Date.now()+60000
    await this.ctx.storage.setAlarm(Date.now()+60000)
   }
  }

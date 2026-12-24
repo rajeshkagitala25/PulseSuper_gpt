@@ -107,3 +107,6 @@ Set the developer app Notifier Webhook Endpoint to the production HTTPS origin p
 
 ### V3 stream recovery · v17
 On an authorized upgrade 403, try the documented /v3/feed/market-data-feed stream with a five-minute fallback cooldown. Prefer a successful stream route. Validate each redirect and omit bearer credentials on the signed hop. Only display sanitized response codes and trace IDs. Confirm fresh equity and MCX depth independently before treating recovery as complete.
+
+### V3 sampled depth · v18
+An upgrade 403 enables independent V3 full-quote observation. V2 display snapshots never enter paper logic. The owner may explicitly enable sampled paper execution in Settings. Use only fresh increasing exchange timestamps, recent trade times, positive volume, uncrossed bids and asks and positive sizes. Indices remain references. Preserve stop, warm-up, position and liquidity checks. Sampling misses intrainterval moves and must be reported separately from streaming. Resume streaming automatically when available. Use verified webhook credentials first, then the analytics or legacy access binding. Keep credentials in encrypted storage.

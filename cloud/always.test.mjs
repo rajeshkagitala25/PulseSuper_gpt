@@ -259,7 +259,7 @@ test('Authenticated dashboard matches advertised version even with an older desk
  assert.equal(page.headers.get('x-pulsesuper-build'),build)
  assert.match(page.headers.get('content-security-policy'),/frame-ancestors 'none'/)
  const body=await page.text()
- assert.ok(body.includes('id=uiBuild data-build="'+build+'">v17'))
+ assert.ok(body.includes('id=uiBuild data-build="'+build+'">v18'))
  assert.ok(body.includes('NATURALGAS FUT 28 DEC 26'))
  env.DESK={idFromName:()=>1,get:()=>({fetch:()=>Response.json({build:'old'})})}
  const state=await entry.fetch(new Request('https://desk.test/state',{headers:{authorization}}),env)
@@ -302,6 +302,7 @@ test('Shared V3 stream recovers after 403, snapshots never enter trading or expo
  const state=async()=> (await desk.fetch(new Request('https://desk.test/state'))).json()
  t.mock.method(globalThis,'fetch',async url=>{
   if(url.includes('/market-quote/')){
+   if(url.includes('/v3/market-quote'))return new Response('',{status:503})
    quotes++
    return Response.json({data:{a:{instrument_token:'NSE_INDEX|Nifty 50',timestamp:new Date(now).toISOString(),last_price:25000},b:{instrument_token:'unknown',timestamp:now,last_price:23}}})
   }
@@ -405,4 +406,40 @@ test('403 recovers through V3 stream redirect without forwarding credentials',as
  assert.equal(r.status,502)
  assert.match((await r.json()).message,/origin validation/)
  assert.equal(opened,2)
+})
+
+test('403 depth sampling is opt-in, durable, skips stale, crossed and replayed books',async t=>{
+ let now=Date.UTC(2026,11,23,5),stamp=now,cross=false,bearer
+ t.mock.method(Date,'now',()=>now)
+ const ctx=context(),env={UPSTOX_ACCESS_TOKEN:'legacy'},d=new PaperDesk(ctx,env)
+ const origin='https://desk.test',state=async()=> (await d.fetch(new Request(origin+'/state'))).json()
+ const mode=(enabled,o=origin)=>d.fetch(new Request(origin+'/depth-mode',{method:'POST',headers:{origin:o,'content-type':'application/json'},body:JSON.stringify({enabled})}))
+ const book=key=>({instrument_token:key,timestamp:new Date(stamp).toISOString(),last_trade_time:String(stamp),last_price:100,volume:555,depth:{buy:[{price:99,quantity:50}],sell:[{price:cross?98:101,quantity:40}]}})
+ t.mock.method(globalThis,'fetch',async (url,opts)=>{
+  if(url.endsWith('/authorize'))return Response.json({data:{authorized_redirect_uri:'wss://stream.upstox.com/initial'}})
+  if(url.includes('/v3/market-quote/')){
+   bearer=opts.headers.Authorization
+   return Response.json({status:'success',data:{eq:book('NSE_EQ|INE002A01018'),mc:book(d.mcx.rows[0].key)}})
+  }
+  return new Response('',{status:403})
+ })
+ await state();await d.alarm()
+ assert.equal(bearer,'Bearer legacy')
+ assert.equal((await state()).depth.count,2)
+ assert.equal(d.engine.bars.size,0)
+ assert.equal((await mode(true,'https://wrong.test')).status,403)
+ assert.equal((await mode(true)).status,200)
+ assert.equal(new PaperDesk(ctx,env).depthMode,true)
+ now+=8000;await d.alarm();assert.equal(d.engine.bars.size,0)
+ now+=3001;stamp=now;cross=true;await d.alarm();assert.equal(d.engine.bars.size,0)
+ now+=3001;stamp=now;cross=false;await d.alarm()
+ assert.equal(d.engine.bars.get(3)?.p,100)
+ assert.equal(d.mcx.rows[0].processed,stamp)
+ const a=await state()
+ assert.ok(a.depth.eq&&a.depth.mcx)
+ assert.equal(a.mcx.connected,true)
+ now+=3001;await d.alarm();assert.equal((await state()).depth.count,0)
+ assert.equal((await mode(false)).status,200)
+ now+=3001;stamp=now;await d.alarm()
+ assert.ok(d.mcx.rows[0].processed<stamp)
 })

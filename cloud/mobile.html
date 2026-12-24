@@ -142,7 +142,7 @@ button,select{font-weight:550;font-size:13px}
 <section class=ticker id=ticker></section>
 <p id=latency>Upstox V3 · Waiting for market data</p>
 <div data-view=Orchestrator>
-<section id=tracker><div class=row><h2>Execution tracker</h2><small id=uiBuild data-build="desk-17-stream">v17</small><select id=bookFilter aria-label="Paper book" hidden><option value="">All books</option><option value=A>A · Control</option><option value=B>B · Adaptive</option><option value=C>C · Statistical</option><option value=D>D · Hybrid</option></select></div><p class=mandate>Long only · Stocks &amp; ETFs<span id=futureScope hidden> · Current-month MCX futures</span> · Indices for reference · Options off</p><div class=tags id=filters></div><div class=neg role=status id=feedGap></div><div class=note id=scope></div><div id=positions class=tradeGrid role=region aria-label="Trades by instrument" tabindex=0>
+<section id=tracker><div class=row><h2>Execution tracker</h2><small id=uiBuild data-build="desk-18-depth">v18</small><select id=bookFilter aria-label="Paper book" hidden><option value="">All books</option><option value=A>A · Control</option><option value=B>B · Adaptive</option><option value=C>C · Statistical</option><option value=D>D · Hybrid</option></select></div><p class=mandate>Long only · Stocks &amp; ETFs<span id=futureScope hidden> · Current-month MCX futures</span> · Indices for reference · Options off</p><div class=tags id=filters></div><div class=neg role=status id=feedGap></div><div class=note id=scope></div><div id=positions class=tradeGrid role=region aria-label="Trades by instrument" tabindex=0>
 <table aria-label="Execution tracker"><thead><tr><th scope=col>Instrument</th><th scope=col>Entry</th><th scope=col>Stop loss</th><th scope=col>Target</th><th scope=col><span class=fullLabel>Current / exit</span><span class=shortLabel>Now/exit</span></th><th scope=col>Net ₹</th></tr></thead><tbody id=tradeRows></tbody></table></div></section>
 <div class=cols><section><div class=row><h2>Decision journal</h2><a id=journal href="/session" download="session.json" hidden>Equity session ↓</a></div><div id=decisions></div></section>
 <section><h2>Paper account</h2><p>Realised P&amp;L · today</p><div id=pnl class=amount>—</div><p id=summary>No session yet</p><div id=account></div></section></div></div>
@@ -340,8 +340,10 @@ function backupTime(q){
  return (Date.now()-q.t>20000?'Stale · ':'')+'Snapshot · '+new Date(q.t).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',second:'2-digit'})+' IST'
 }
 function displayBoard(s,live){
- $('backupStatus').hidden=!data.backup
+ const dep=data.depth
+ $('backupStatus').hidden=!data.backup&&!dep?.active
  if(data.backup)put('backupStatus','V3 feed interrupted · '+(data.backup.error||'Upstox snapshots for display only')+' · Paper fills require live depth.')
+ if(dep?.active)put('backupStatus','Stream interrupted · '+(dep.error||'V3 samples · '+dep.count+' fresh two-sided books')+' · '+(dep.enabled?(dep.eq||dep.mcx?'Sampled paper mode':'Waiting for fresh depth'):'Display only · Enable paper use in Settings → V3 depth fallback'))
  const hasMCX=groups.length===5,mc=hasMCX?data.mcx:null,contracts=mc?.rows||[]
  const current=data.day===data.today,eq=current?s?.book:null,cm=mc?.book?.day===data.today?mc.book:null
  const rows=s?.rows||[],now=mc?.now||Date.now()
@@ -365,7 +367,7 @@ function displayBoard(s,live){
  const warning=previous?'Prior positions excluded':open.some(stale)?'Stale marks':''
  const ready=(ec&&!locked)||(mcCount&&!cm?.lock)
  if(hasMCX){
-  put('health','Equities · '+(ec?ec+' fresh':/HTTP 403/.test(data.runner)?'V3 blocked (403)':live?'Waiting for quotes':'Offline')+'  |  MCX · '+(!mc?'Loading':!mc.active?'Disabled':mc.connected?mcCount+' fresh':mc.status))
+  put('health','Equities · '+(ec?ec+(dep?.eq?' sampled':' fresh'):/HTTP 403/.test(data.runner)?'V3 blocked (403)':live?'Waiting for quotes':'Offline')+'  |  MCX · '+(!mc?'Loading':!mc.active?'Disabled':mc.connected?mcCount+(dep?.mcx?' sampled':' fresh'):mc.status))
   put('latency',mc?.active?'MCX · '+mc.status+(mc.lastFrame?' · last frame '+clock(mc.lastFrame)+' IST':''):'MCX disabled')
  }
  $('futureScope').hidden=!hasMCX

@@ -113,7 +113,7 @@ async function maintainMcx(desk){
  try{
   const ws=await feedChannel(desk)
   if(!m.active||desk.mcx!==m){ws.close();return}
-  m.ws=ws;m.lastFrame=Date.now();m.retry=0
+  m.ws=ws;m.polledAt=0;m.lastFrame=Date.now();m.retry=0
   const failed=reason=>{if(m.ws===ws)return retryMcx(desk,m,reason)}
   ws.addEventListener('message',event=>{
    if(m.ws!==ws||!m.active)return

@@ -33,7 +33,7 @@ function screenPaint(){
   if(+$('pick').value===key)set($('quote'),value+' · '+quoteClock.format(t)+(fresh?'':' · stale'))
  }
  const age=now-lastQuote
- set($('screenFeed'),data?.backup?'Backup prices excluded from trading and P&L':screenSocket?.readyState!==1?'Quotes · snapshot fallback':
+ set($('screenFeed'),data?.depth?.active&&(data.depth.eq||data.depth.mcx)?'Sampled V3 depth · only validated books enter paper trading':data?.backup?'Backup prices excluded from trading and P&L':screenSocket?.readyState!==1?'Quotes · snapshot fallback':
   !lastQuote?'Dashboard connected · waiting for ticks':age>5000?'Quote stream · no fresh ticks':
   'Live quotes · frame age ~'+Math.max(0,Math.round(age/100)*100)+' ms ago')
 }
