@@ -38,7 +38,7 @@ async function openSocket(raw,verifyOnly=false){
  const json=await auth.json().catch(()=>null)
  if(!auth.ok||json?.status==='error'){
   const code=json?.errors?.[0]?.errorCode??json?.errors?.[0]?.error_code
-  const hint=auth.status===401?' Token rejected. Expiry is unconfirmed. Check Analytics → expiry date and copy the current token to Production.':auth.status===429?' Retry later.':''
+  const hint=auth.status===401?' Token rejected. Check renewal in Settings or verify the Analytics token.':auth.status===429?' Retry later.':''
   throw new FeedFailure('Upstox authorisation failed · HTTP '+auth.status+(typeof code==='string'&&/^UDAPI[0-9]{1,10}$/.test(code)?' · '+code:'')+'.'+hint)
  }
  let url
@@ -68,7 +68,7 @@ function subscribe(ws,instrumentKeys=wire.keys,mode='full'){
 // One underlying socket. Each segment retains its own keys, lifecycle and decoder.
 async function feedChannel(desk){
  if(!desk.upstream){
-  const pending=openSocket(desk.env.UPSTOX_ANALYTICS_TOKEN).then(ws=>{
+  const pending=openSocket(activeCredential(desk)).then(ws=>{
    const clients=new Set()
    const end=e=>{
     if(desk.upstream===pending)desk.upstream=null
@@ -120,7 +120,7 @@ async function snapshots(desk,now,mcx){
  desk.snapshotRetry=now+10000
  desk.snapshotPending=(async()=>{
   try{
-   const r=await brokerFetch('Market quotes','https://api.upstox.com/v2/market-quote/quotes?instrument_key='+encodeURIComponent(keys.join(',')),{Authorization:'Bearer '+feedToken(desk.env.UPSTOX_ANALYTICS_TOKEN),Accept:'application/json'})
+   const r=await brokerFetch('Market quotes','https://api.upstox.com/v2/market-quote/quotes?instrument_key='+encodeURIComponent(keys.join(',')),{Authorization:'Bearer '+feedToken(activeCredential(desk)),Accept:'application/json'})
    if(!r.ok){desk.snapshotRetry=now+60000;return {error:'Quote API HTTP '+r.status}}
    const prices={}
    for(const q of Object.values((await r.json()).data||{})){
@@ -137,6 +137,7 @@ export class PaperDesk{
  constructor(ctx,env){
   this.ctx=ctx;this.env=env;this.db=dbAdapter(ctx.storage.sql)
   for(const stmt of schema)ctx.storage.sql.exec(stmt)
+  this.notifierReady=restoreNotifier(this).catch(()=>{this.authFault=true})
   this.capped=ctx.storage.sql.exec("SELECT value FROM controls WHERE name='limits'").toArray()[0]?.value==='capped'
   guarded(this,()=>auditInit(this))
   initMcx(this)
@@ -157,7 +158,7 @@ export class PaperDesk{
    try{
     if(this.ws||this.mcx?.ws){
 
-     await openSocket(this.env.UPSTOX_ANALYTICS_TOKEN,true)
+     await openSocket(activeCredential(this),true)
      return reply({message:Math.max(this.meter?.last||0,this.mcx?.lastQuote||0)>Date.now()-5000?'Authorisation passed · recent V3 quotes received':'Authorisation passed · waiting for fresh V3 quotes.'})
     }
     if(sessionWindow(Date.now())||this.mcx?.active){
@@ -166,7 +167,7 @@ export class PaperDesk{
      if(!this.ws&&!this.mcx?.ws)return reply({message:sessionWindow(Date.now())?this.status:this.mcx?.status},502)
      return reply({message:'V3 reconnected · waiting for fresh quotes.'})
     }
-    const ws=await openSocket(this.env.UPSTOX_ANALYTICS_TOKEN)
+    const ws=await openSocket(activeCredential(this))
     try{subscribe(ws)}finally{try{ws.close()}catch{}}
     return reply({message:'Authorisation and V3 socket passed. Fresh ticks still require an open market.'})
    }catch(e){return reply({message:safeFailure(e)},502)}
@@ -180,6 +181,8 @@ export class PaperDesk{
  }
  async fetch(req){
   const path=new URL(req.url).pathname
+  await this.notifierReady
+  if(path===notifierPath||path==='/upstox/setup')return notifierRoute(this,req)
   if(path==='/quotes')return dashboardSocket(this,req)
   if(path==='/slack/commands')return slackCommand(this,req)
   if(path==='/slack/test'){
@@ -193,7 +196,7 @@ export class PaperDesk{
   }
   if(path==='/audit'&&req.method==='GET')return auditPage(this,new URL(req.url),req)
   if(path==='/wake'){
-   if(new URL(req.url).searchParams.has('preflight'))await this.morningCheck()
+   if(new URL(req.url).searchParams.has('preflight')){await requestApproval(this,true);await this.morningCheck()}
    else await this.wake()
    return reply({ok:true})
   }
@@ -223,7 +226,7 @@ export class PaperDesk{
     const a=s.segment==='MCX'?mcx?.book:state.snapshot?.book
     return {...s,control:a&&s.date===(s.segment==='MCX'?a.day:state.day)?labControl(s.segment,a):null}
    }))
-   return reply({...state,backup:await snapshots(this,Date.now(),mcx),build:dashboardBuild,runner:this.status,mcx,lab:{fault:this.labFault,segments:lab}})
+   return reply({...state,notifier:notifierState(this),backup:await snapshots(this,Date.now(),mcx),build:dashboardBuild,runner:this.status,mcx,lab:{fault:this.labFault,segments:lab}})
   }
   const headers=new Headers(req.headers)
   headers.set('oai-authenticated-user-id','owner')
@@ -284,6 +287,7 @@ export class PaperDesk{
   this.finish=()=>learn(day(Date.now()+86400000))
  }
  async wake(){
+  await this.notifierReady
   if(this.busy)return this.busy
   labRun(this,l=>l.clock(Date.now()))
   this.busy=Promise.allSettled([this.run(),maintainMcx(this)]).then(async results=>{
@@ -353,6 +357,7 @@ export default {
   if(!/^[!-~]+$/.test(password))return invalid('DASHBOARD_PASSWORD contains whitespace or unsupported characters.')
   if(password.length<24)return invalid('DASHBOARD_PASSWORD is too short.')
   const digest=s=>crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))
+  if(new URL(req.url).pathname===notifierPath)return req.method==='POST'?stub(env).fetch(req):reply({},405)
   const actual=await digest(req.headers.get('authorization')||''),expected=await digest('Basic '+btoa('owner:'+password))
   if(!crypto.subtle.timingSafeEqual(actual,expected))return new Response('Authentication required',{status:401,headers:{'x-pulsesuper-build':dashboardBuild,'www-authenticate':'Basic realm="PulseSuper"','cache-control':'no-store'}})
   const path=new URL(req.url).pathname

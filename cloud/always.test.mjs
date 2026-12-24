@@ -259,7 +259,7 @@ test('Authenticated dashboard matches advertised version even with an older desk
  assert.equal(page.headers.get('x-pulsesuper-build'),build)
  assert.match(page.headers.get('content-security-policy'),/frame-ancestors 'none'/)
  const body=await page.text()
- assert.ok(body.includes('id=uiBuild data-build="'+build+'">v15'))
+ assert.ok(body.includes('id=uiBuild data-build="'+build+'">v16'))
  assert.ok(body.includes('NATURALGAS FUT 28 DEC 26'))
  env.DESK={idFromName:()=>1,get:()=>({fetch:()=>Response.json({build:'old'})})}
  const state=await entry.fetch(new Request('https://desk.test/state',{headers:{authorization}}),env)
@@ -332,4 +332,50 @@ test('Shared V3 stream recovers after 403, snapshots never enter trading or expo
  assert.ok(desk.mcx.ws)
  listeners.close({code:1006})
  assert.equal(desk.mcx.ws,null)
+})
+
+test('owner renewal, callback verification, replay protection and restart',async t=>{
+ const ctx=context(),env={DASHBOARD_PASSWORD:'x'.repeat(32),UPSTOX_ANALYTICS_TOKEN:'fallback'}
+ let d=new PaperDesk(ctx,env),now=Date.UTC(2026,11,24,4),requests=0,identity='wrong',used='',wrongURL=false
+ t.mock.method(Date,'now',()=>now)
+ crypto.subtle.timingSafeEqual=(a,b)=>Buffer.from(a).equals(Buffer.from(b));t.after(()=>delete crypto.subtle.timingSafeEqual)
+ env.DESK={idFromName:x=>x,get:()=>d}
+ const origin='https://desk.test',path='/upstox/notifier'
+ const post=(body,owner=false,o=origin)=>entry.fetch(new Request(origin+(body.action?'/upstox/setup':path),{method:'POST',headers:{origin:o,'content-type':'application/json',authorization:owner?'Basic '+btoa('owner:'+env.DASHBOARD_PASSWORD):''},body:JSON.stringify(body)}),env)
+ t.mock.method(globalThis,'fetch',async (url,opts)=>{
+  if(url.endsWith('/request/client')){
+   requests++
+   assert.deepEqual(JSON.parse(opts.body),{client_secret:'private-secret'})
+   return Response.json({status:'success',data:{authorization_expiry:String(now+3600000),notifier_url:wrongURL?'https://wrong.test':origin+path}})
+  }
+  if(url.endsWith('/profile'))return Response.json({status:'success',data:{user_id:identity}})
+  if(url.endsWith('/authorize')){
+   used=opts.headers.Authorization
+   return Response.json({data:{authorized_redirect_uri:'wss://stream.upstox.com/test'}})
+  }
+  return new Response('',{status:403})
+ })
+ const config={action:'save',id:'client',user:'user01',secret:'private-secret'}
+ const cb={client_id:'client',user_id:'user01',access_token:'private-token',token_type:'Bearer',issued_at:String(now),expires_at:String(now+3600000),message_type:'access_token'}
+ assert.equal((await post(config)).status,401)
+ assert.equal((await post(config,true,'https://bad.test')).status,403)
+ assert.equal((await post(cb)).status,403)
+ assert.equal((await (await post(config,true)).json()).pending,true)
+ const pre=()=>d.fetch(new Request(origin+'/wake?preflight'))
+ await pre();assert.equal(requests,1)
+ for(const change of [{user_id:'wrong'},{client_id:'bad'},{expires_at:now},{issued_at:now-60000},{}])assert.equal((await post({...cb,...change})).status,403)
+ identity='user01'
+ assert.equal((await post(cb)).status,200)
+ assert.equal((await post(cb)).status,403)
+ assert.doesNotMatch(ctx.storage.sql.exec('select payload from upstox_auth').one().payload,/private-|user01/)
+ d=new PaperDesk(ctx,env)
+ const state=await (await d.fetch(new Request(origin+'/state'))).text()
+ assert.doesNotMatch(state,/private-|user01/)
+ assert.equal(JSON.parse(state).notifier.expires,now+3600000)
+ await d.verifyBroker();assert.equal(used,'Bearer private-token')
+ now+=86400000;wrongURL=true
+ await pre();await pre();assert.equal(requests,2)
+ assert.equal(used,'Bearer fallback')
+ assert.equal((await post({...cb,issued_at:now,expires_at:now+600000})).status,403)
+ assert.equal((await (await post({action:'disable'},true)).json()).configured,false)
 })

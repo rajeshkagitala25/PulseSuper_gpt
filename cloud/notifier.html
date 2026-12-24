@@ -1,0 +1,16 @@
+<section style="overflow-wrap:anywhere">
+<h2>Upstox token renewal</h2>
+<p id=renewStatus role=status>Checking renewal…</p>
+<p>Set this Notifier Webhook Endpoint in your Upstox developer app before saving.</p>
+<code id=renewURL style="user-select:all"></code>
+<p>Weekdays at 08:50 IST, PulseSuper requests approval if needed. Approve in Upstox only after confirming the endpoint. Repeat setup if you change the dashboard password.</p>
+<details id=renewConfig><summary>App credentials</summary>
+<div style="display:grid;gap:10px;margin:12px 0;grid-template-columns:minmax(0,1fr)">
+<input id=renewKey aria-label="Upstox API key" placeholder="API key (client ID)" autocomplete=off>
+<input id=renewSecret type=password aria-label="Upstox API secret" placeholder="API secret" autocomplete=new-password>
+<input id=renewUser aria-label="Upstox user ID" placeholder="Upstox user ID (UCC)" autocomplete=off>
+<button id=renewSave>Save and request approval</button>
+</div></details>
+<p><button id=renewRequest hidden>Request approval again</button> <button id=renewDisable hidden>Disable and clear credentials</button></p>
+<p id=renewResult role=status></p>
+</section>

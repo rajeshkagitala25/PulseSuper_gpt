@@ -100,3 +100,7 @@ Parallel orchestrator comes first. Use Indian calendar dates for new paper entri
 
 ### V3 upgrade failures
 An authorised redirect followed by HTTP 403 is a failed socket upgrade. Never request the token in chat or expose signed addresses. Share the upstream connection. Verify fresh segment quotes separately from dashboard connectivity. Display-only REST snapshots must never update marks, signals, training, or simulated fills. Test rejection, recovery and independent unsubscribe.
+
+### Upstox renewal · v16
+
+Set the developer app Notifier Webhook Endpoint to the production HTTPS origin plus /upstox/notifier. Configure the API key, secret and UCC once in owner Settings. Use a random dashboard secret of at least 24 characters. Rotation requires setup again. The weekday 08:50 IST check requests approval once if needed. Verify the destination before approving in Upstox. Never put credentials in logs, URLs or exports. Only accept pending matching deliveries after profile and V3 authorization checks. Paper feeds use the verified credential until expiry, then fall back to the configured Analytics token. Confirm fresh quotes separately. An upgrade HTTP 403 after authorization requires separate investigation.

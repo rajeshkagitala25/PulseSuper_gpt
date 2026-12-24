@@ -10,6 +10,10 @@ with sync_playwright() as p:
    state={'today':'2026-12-22','controls':{},'snapshot':None,'model':None,'active':None,'runner':'Offline','mcx':{'active':False,'now':1,'rows':[]}}
    def handle(r):
     if r.request.url.endswith('/') or '/?ui=' in r.request.url:r.fulfill(body=html,content_type='text/html')
+    elif r.request.url.endswith('/upstox/setup'):
+     assert r.request.post_data_json==dict(action='save',id='client',secret='test-secret',user='test-user')
+     state['notifier']=dict(configured=True,pending=True,message='Approve in Upstox')
+     r.fulfill(json=state['notifier'])
     elif '/audit?' in r.request.url:r.fulfill(json={'alerts':False,'commands':False,'rows':[{'delivery':'local','summary':'MCX · Closed'}]})
     elif r.request.url.endswith('/control'):
      change=r.request.post_data_json
@@ -53,6 +57,13 @@ with sync_playwright() as p:
    for name in ['Markets','Model','Readiness','Settings','Orchestrator']:
     t.get_by_role('button',name=name,exact=True).click()
     if name=='Settings' and kind.startswith('standalone'):
+     assert t.locator('#renewURL').inner_text()=='https://local.test/upstox/notifier'
+     t.locator('#renewConfig summary').click()
+     for key,val in [('Key','client'),('Secret','test-secret'),('User','test-user')]:
+      t.locator('#renew'+key).fill(val)
+     t.locator('#renewSave').click()
+     t.get_by_text('Approve in Upstox',exact=True).wait_for()
+     assert not t.locator('#renewSecret').input_value()
      t.locator('#journalQuery').fill('MCX')
      t.get_by_role('button',name='Check & search').click()
      t.get_by_text('local · MCX · Closed').click()
@@ -114,7 +125,7 @@ with sync_playwright() as p:
     assert t.locator('#positions .order').first.locator('td').last.inner_text()=='—'
     assert t.locator('[data-view=Orchestrator] > section').first.get_attribute('class')=='hero'
     assert t.locator('.hero').bounding_box()['y']<t.locator('#ticker').bounding_box()['y']<t.locator('#tracker').bounding_box()['y']
-    assert t.locator('#uiBuild').inner_text()=='v15'
+    assert t.locator('#uiBuild').inner_text()=='v16'
     assert t.locator('#mcxBook .order,#labBooks .order').count()==0
     t.get_by_role('button',name='MCX',exact=True).click()
     assert t.locator('#mcxPositions tr.order').count()==3
@@ -179,7 +190,7 @@ with sync_playwright() as p:
     t.evaluate('void refresh()')
     t.wait_for_url('**/?ui=desk-next')
     t.locator('#updatePage').wait_for()
-    state['build']='desk-15-feed'
+    state['build']='desk-16-notifier'
     t.evaluate('refresh()')
     assert t.locator('#updatePage').is_hidden()
    assert not errors,errors
