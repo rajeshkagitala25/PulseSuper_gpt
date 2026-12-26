@@ -9,6 +9,7 @@ with sync_playwright() as p:
    errors=[];t.on('pageerror',lambda e:errors.append(str(e)))
    state={'today':'2026-12-22','controls':{},'snapshot':None,'model':None,'active':None,'runner':'Offline'}
    state['usage']={'v2':5,'v3':0}
+   state['stream']={'route':'Native WSS','attempts':3,'depthAt':None,'lastFailure':{'at':1798011720325,'route':'Redirect','reason':'HTTP 403'}}
    def handle(r):
     if r.request.url.endswith('/') or '/?ui=' in r.request.url:r.fulfill(body=html,content_type='text/html')
     elif r.request.url.endswith('/upstox/setup'):
@@ -55,6 +56,7 @@ with sync_playwright() as p:
     t.get_by_role('button',name=name,exact=True).click()
     if name=='Settings' and kind.startswith('standalone'):
      assert 'V2 5' in t.locator('#quoteUsage').inner_text()
+     assert all(x in t.locator('#streamInfo').inner_text() for x in ('Native WSS','HTTP 403','unconfirmed'))
      assert t.locator('#renewURL').inner_text()=='https://local.test/upstox/notifier'
      t.locator('#renewConfig summary').click()
      for key,val in [('Key','client'),('Secret','test-secret'),('User','test-user')]:
@@ -106,7 +108,7 @@ with sync_playwright() as p:
     t.reload();t.locator('#channels button').nth(3).wait_for()
     assert t.locator('[data-view=Orchestrator] > section').first.get_attribute('class')=='hero'
     assert t.locator('.hero').bounding_box()['y']<t.locator('#ticker').bounding_box()['y']<t.locator('#tracker').bounding_box()['y']
-    assert t.locator('#uiBuild').inner_text()=='v19'
+    assert t.locator('#uiBuild').inner_text()=='v20'
     assert t.evaluate('document.documentElement.scrollWidth')<=w
     assert t.locator('#channels button').count()==4
     assert not t.get_by_role('button',name='MCX',exact=True).count()
@@ -138,7 +140,7 @@ with sync_playwright() as p:
     t.evaluate('void refresh()')
     t.wait_for_url('**/?ui=desk-next')
     t.locator('#updatePage').wait_for()
-    state['build']='desk-19-equity'
+    state['build']='desk-20-feed'
     t.evaluate('refresh()')
     assert t.locator('#updatePage').is_hidden()
    assert not errors,errors

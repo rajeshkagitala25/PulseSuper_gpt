@@ -36,7 +36,7 @@ function feedToken(raw){
   throw new FeedFailure('Invalid token format. Paste the raw Analytics Token without quotes or embedded spaces.')
  return token
 }
-async function openSocket(raw,verifyOnly=false){
+async function openSocket(raw,verifyOnly=false,native=false){
  const token=feedToken(raw)
  const auth=await brokerFetch('V3 authorisation','https://api.upstox.com/v3/feed/market-data-feed/authorize',{Authorization:'Bearer '+token,Accept:'application/json'})
  const json=await auth.json().catch(()=>null)
@@ -48,17 +48,47 @@ async function openSocket(raw,verifyOnly=false){
  let url
  try{url=new URL(json?.data?.authorized_redirect_uri||json?.data?.authorizedRedirectUri)}
  catch{throw new FeedFailure('V3 authorisation returned no usable socket address.')}
- if(url.protocol!=='wss:'||!url.hostname.endsWith('.upstox.com')||url.username||url.password||url.port)
+ if(url.protocol!=='wss:'||!url.hostname.endsWith('.upstox.com')||url.username||url.password||url.port||url.hash)
   throw new FeedFailure('V3 socket address failed origin validation.')
  if(verifyOnly)return
- return upgradeSigned(url)
+ return native?nativeUpgrade(url.href):upgradeSigned(url)
 }
-const feedHeaders={Upgrade:'websocket','User-Agent':'PulseSuper/19 (paper market data)'}
+// Constructor sockets open automatically. Only fetch-upgraded sockets need accept().
+const nativeSockets=new WeakSet()
+function acceptFeed(ws){
+ ws.binaryType='arraybuffer'
+ if(!nativeSockets.has(ws))ws.accept()
+}
+function nativeUpgrade(address){
+ return new Promise((resolve,reject)=>{
+  let ws,done=false
+  const timer=setTimeout(()=>finish('timed out'),8000)
+  function finish(reason){
+   if(done)return
+   done=true;clearTimeout(timer)
+   if(reason){
+    try{ws?.close()}catch{}
+    reject(new FeedFailure('Native V3 handshake '+reason+'.'))
+   }else{
+    nativeSockets.add(ws)
+    resolve(ws)
+   }
+  }
+  try{
+   ws=new WebSocket(address)
+   ws.binaryType='arraybuffer'
+   ws.addEventListener('open',()=>{if(done){try{ws.close()}catch{}}else finish()},{once:true})
+   ws.addEventListener('error',()=>finish('failed'),{once:true})
+   ws.addEventListener('close',()=>finish('closed early'),{once:true})
+  }catch{finish('unavailable')}
+ })
+}
+const feedHeaders={Upgrade:'websocket','User-Agent':'PulseSuper/20 (paper market data)'}
 function socketFailure(res,stage,code){
  const detail=typeof code==='string'&&/^UDAPI[0-9]{1,10}$/.test(code)?' · '+code:''
  const id=res.headers?.get('x-request-id')||res.headers?.get('cf-ray')
  const trace=typeof id==='string'&&/^[a-f0-9-]{12,64}(-[A-Z]{3})?$/i.test(id)?' · ref '+id:''
- const failure=new FeedFailure(stage+' · HTTP '+res.status+detail+trace)
+ const failure=new FeedFailure(stage+' · HTTP '+res.status+detail+trace+(res.headers?.get('cf-mitigated')==='challenge'?' · challenge response':''))
  failure.http=res.status
  return failure
 }
@@ -83,31 +113,67 @@ async function redirectSocket(raw){
 }
 async function connectV3(desk){
  const token=activeCredential(desk)
+ const attempt=async(route,open)=>{
+  const start=Date.now()
+  desk.handshakes=(desk.handshakes||[]).filter(t=>t>start-60000)
+  desk.handshakes.push(start)
+  try{
+   const ws=await open()
+   desk.route=route
+   return ws
+  }catch(e){
+   desk.lastRefusal={at:Date.now(),route,reason:safeFailure(e)}
+   throw e
+  }
+ }
+ const native=()=>attempt('Native WSS',()=>openSocket(token,false,true))
+ const redirect=()=>attempt('Redirect',()=>redirectSocket(token))
+ const supported=typeof WebSocketPair==='function'&&typeof WebSocket==='function'
+ if(desk.preferNative&&supported){
+  try{return await native()}
+  catch(e){
+   desk.preferNative=false
+   desk.nativeAfter=Date.now()+300000
+   if(!safeFailure(e).startsWith('Native V3'))throw e
+  }
+ }
  if(desk.preferRedirect){
-  try{return await redirectSocket(token)}
+  try{return await redirect()}
   catch(e){
    desk.preferRedirect=false
    if(e.http!==403)throw e
    desk.nextRedirect=Date.now()+300000
   }
  }
- try{return await openSocket(token)}
+ try{return await attempt('Signed upgrade',()=>openSocket(token))}
  catch(e){
   if(e.http!==403||Date.now()<desk.nextRedirect)throw e
   desk.nextRedirect=Date.now()+300000
   try{
-   const ws=await redirectSocket(token)
+   const ws=await redirect()
    desk.preferRedirect=true
    return ws
   }catch(second){
-   throw new FeedFailure(e.message+' · Alternate route: '+safeFailure(second))
+   const reason=e.message+' · Alternate route: '+safeFailure(second)
+   if(second.http!==403||!supported||Date.now()<desk.nativeAfter)throw new FeedFailure(reason)
+   // The two fetch paths were refused. Obtain a NEW single-use URL for WSS.
+   desk.nativeAfter=Date.now()+300000
+   try{
+    const ws=await native()
+    desk.preferNative=true
+    return ws
+   }catch(third){throw new FeedFailure(reason+' · '+safeFailure(third))}
   }
  }
 }
+function streamInfo(d){
+ const now=Date.now()
+ return {route:d.ws?d.route:null,attempts:(d.handshakes||[]).filter(t=>t>now-60000).length,
+  depthAt:d.ws?d.streamDepth||null:null,lastFailure:d.lastRefusal||null}
+}
 function subscribe(ws,instrumentKeys=wire.keys,mode='full'){
  try{
-  ws.binaryType='arraybuffer'
-  ws.accept()
+  acceptFeed(ws)
  }catch{throw new FeedFailure('Authorised. Worker could not accept the V3 socket.')}
  try{
   ws.send(new TextEncoder().encode(JSON.stringify({guid:crypto.randomUUID(),method:'sub',data:{mode,instrumentKeys}})))
@@ -124,7 +190,7 @@ async function feedChannel(desk){
     try{ws.close()}catch{}
    }
    try{
-    ws.binaryType='arraybuffer';ws.accept()
+    acceptFeed(ws)
     ws.addEventListener('close',end)
     ws.addEventListener('error',end)
     ws.addEventListener('message',e=>{
@@ -207,14 +273,20 @@ export class PaperDesk{
   this.engine?.book.setLimits(capped)
  }
  async verifyBroker(){
+  await this.notifierReady
+  // Separate Response bodies for concurrent owner clicks and the cron preflight.
+  if(!this.checking)this.checking=this.verifyOnce().then(async r=>({body:await r.json(),status:r.status})).finally(()=>{this.checking=null})
+  const {body,status}=await this.checking
+  return reply(body,status)
+ }
+ async verifyOnce(){
    try{
     if(this.ws){
 
      await openSocket(activeCredential(this),true)
-     return reply({message:(this.meter?.last||0)>Date.now()-5000?'Authorisation passed · recent V3 quotes received':'Authorisation passed · waiting for fresh V3 quotes.'})
+     return reply({message:(this.streamDepth||0)>Date.now()-5000?'Authorisation passed · recent V3 quotes received':'Authorisation passed · waiting for fresh V3 quotes.'})
     }
     if(sessionWindow(Date.now())){
-     this.streamRetry=0
      await this.wake()
      if(!this.ws&&this.depthResult?.count&&Date.now()-this.depthResult.at<=5000){
       return reply({message:'Stream unavailable · '+this.depthResult.count+' fresh V3 books · '+(this.depthMode?'sampled paper mode':'display only')})
@@ -222,9 +294,12 @@ export class PaperDesk{
      if(!this.ws)return reply({message:this.status},502)
      return reply({message:'V3 reconnected · waiting for fresh quotes.'})
     }
-    const ws=await connectV3(this)
-    try{subscribe(ws)}finally{try{ws.close()}catch{}}
-    return reply({message:'Authorisation and V3 socket passed. Fresh ticks still require an open market.'})
+    if(this.busy)await this.busy
+    if(this.ws||this.upstream||sessionWindow(Date.now()))return reply({message:'Session starting. Check runner status.'},409)
+    this.probe=connectV3(this)
+    let ws
+    try{ws=await this.probe;subscribe(ws,[wire.keys[0]])}finally{this.probe=null;try{ws?.close()}catch{}}
+    return reply({message:'Authorisation and V3 socket passed via '+this.route+'. Fresh ticks still require an open market.'})
    }catch(e){return reply({message:safeFailure(e)},502)}
  }
  async morningCheck(){
@@ -277,7 +352,7 @@ export class PaperDesk{
    }))
    const depth=depthInfo(this,Date.now())
    const sampled=depth.active&&Object.keys(this.depthResult.prices||{}).length
-   return reply({...state,depth,notifier:notifierState(this),backup:sampled?{prices:this.depthResult.prices,sampled:true}:await snapshots(this,Date.now()),build:dashboardBuild,runner:this.status,usage:quoteUsage(this),lab:{fault:this.labFault,segments:lab}})
+   return reply({...state,depth,notifier:notifierState(this),backup:sampled?{prices:this.depthResult.prices,sampled:true}:await snapshots(this,Date.now()),build:dashboardBuild,runner:this.status,usage:quoteUsage(this),stream:streamInfo(this),lab:{fault:this.labFault,segments:lab}})
   }
   const headers=new Headers(req.headers)
   headers.set('oai-authenticated-user-id','owner')
@@ -307,7 +382,14 @@ export class PaperDesk{
   // SESSION
   this.lastEvent=saved?.book?.sequence||0
   this.engine=engine;this.meter=meter;this.date=date;this.save=sync
-  this.receive=event=>this.consumeTicks(wire.decode(new Uint8Array(event.data)))
+  this.receive=event=>{
+   const ticks=wire.decode(new Uint8Array(event.data))
+   this.consumeTicks(ticks)
+   for(const [i,p,t,bid,ask,v,aq,bq] of ticks){
+    if(i>=3&&positive(p)&&positive(bid)&&ask>=bid&&positive(aq)&&positive(bq)&&Math.abs(Date.now()-t)<=5000)
+     this.streamDepth=Math.max(this.streamDepth||0,t)
+   }
+  }
   this.consumeTicks=ticks=>{
    meter.record(ticks)
    engine.blocked=Date.now()-ok>25000
@@ -339,6 +421,7 @@ export class PaperDesk{
  }
  async wake(){
   await this.notifierReady
+  if(this.probe)await this.probe.catch(()=>{})
   if(this.busy)return this.busy
   labRun(this,l=>l.clock(Date.now()))
   this.busy=this.run().then(async()=>{
@@ -379,7 +462,7 @@ export class PaperDesk{
     if(now<this.streamRetry)return
     this.status='Connecting to Upstox'
     const ws=await feedChannel(this)
-    this.ws=ws;this.connectedAt=this.lastFrame=Date.now()
+    this.ws=ws;this.streamDepth=0;this.connectedAt=this.lastFrame=Date.now()
     ws.addEventListener('message',e=>{
      if(this.ws!==ws||!sessionWindow(Date.now()))return
      this.lastFrame=Date.now()

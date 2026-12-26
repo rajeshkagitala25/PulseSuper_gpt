@@ -2,10 +2,10 @@
 
 Updated 26 December 2026. Default workflow is [PS-LEAN](AGENTS.md).
 
-- **Runtime baseline** — [v19](https://github.com/rajeshkagitala25/PulseSuper_gpt/commit/f22383439197326837f94251609508fd01bbab21), Cloudflare Worker and Durable Object. Last verified build header was `desk-19-equity`.
+- **Runtime** — v20 Cloudflare Worker and Durable Object. Verify `desk-20-feed` on the intended host. A build header alone cannot confirm live quotes.
 - **Scope** — Paper trading for equities and ETFs. Indices are references. MCX is retired and its historical records remain dormant.
 - **Open incident** — Upstox V3 authorization succeeded in reported attempts, followed by WebSocket upgrade HTTP 403. Cause and live recovery remain unverified. See [FEED-001](KNOWN_ISSUES.md#feed-001) for evidence and closure checks.
-- **Next diagnostic** — Isolate one upstream connection with quote polling paused in a controlled window, then compare against an independent SDK connection. Keep credentials private.
+- **Next diagnostic** — Inspect Settings for the latest handshake route and live depth. Outside session Verify broker probes NIFTY only. Compare independent SDK results if denial persists. Keep credentials private.
 
 [Commands](COMMANDS.md) · [Code map](CODE_MAP.md) · [Decisions](DECISIONS.md) · [Issues](KNOWN_ISSUES.md)
 

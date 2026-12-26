@@ -133,7 +133,7 @@ test('Authenticated dashboard matches advertised version even with an older desk
  assert.equal(page.headers.get('x-pulsesuper-build'),build)
  assert.match(page.headers.get('content-security-policy'),/frame-ancestors 'none'/)
  const body=await page.text()
- assert.ok(body.includes('id=uiBuild data-build="'+build+'">v19'))
+ assert.ok(body.includes('id=uiBuild data-build="'+build+'">v20'))
  assert.doesNotMatch(body,/MCX|NATURALGAS|CRUDEOIL/i)
  env.DESK={idFromName:()=>1,get:()=>({fetch:()=>Response.json({build:'old'})})}
  const state=await entry.fetch(new Request('https://desk.test/state',{headers:{authorization}}),env)
@@ -332,4 +332,68 @@ test('archived commodity rows cannot start a desk or affect equity books',async(
  assert.deepEqual(d.lab.view(),[])
  assert.equal(d.mcx,undefined)
  assert.equal(sql.exec('SELECT payload FROM commodities').one().payload,'{"active":true}')
+})
+
+test('FEED-001: concurrent checks share one off-hours NIFTY probe and never poll quotes',async t=>{
+ const d=new PaperDesk(context(),{UPSTOX_ACCESS_TOKEN:'fixture'})
+ t.mock.method(Date,'now',()=>Date.UTC(2026,11,26,14))
+ let calls=0,closed=0,keys
+ t.mock.method(globalThis,'fetch',async url=>{
+  calls++
+  if(url.endsWith('/authorize'))return Response.json({data:{authorized_redirect_uri:'wss://feed.upstox.com/test'}})
+  assert.equal(url,'https://feed.upstox.com/test')
+  return {webSocket:{accept(){},send(b){keys=JSON.parse(new TextDecoder().decode(b)).data.instrumentKeys},close(){closed++}}}
+ })
+ const replies=await Promise.all([d.verifyBroker(),d.verifyBroker(),d.verifyBroker()])
+ for(const r of replies)assert.match((await r.json()).message,/socket passed/)
+ assert.equal(calls,2);assert.equal(closed,1);assert.deepEqual(keys,['NSE_INDEX|Nifty 50'])
+ assert.ok(!d.ws&&!d.engine&&!d.probe)
+})
+for(const success of [true,false])test('FEED-001: fresh native WSS after two HTTP refusals, success='+success,async t=>{
+ const d=new PaperDesk(context(),{UPSTOX_ACCESS_TOKEN:'private-value'})
+ let now=Date.UTC(2026,11,24,5),auth=0,attempts=0,closed=0
+ const urls=[],sent=[]
+ t.mock.method(Date,'now',()=>now)
+ const old=globalThis.WebSocket
+ globalThis.WebSocketPair=class {}
+ globalThis.WebSocket=class extends EventTarget{
+  constructor(url){
+   super();urls.push(url)
+   queueMicrotask(()=>this.dispatchEvent(new Event(success?'open':'error')))
+  }
+  send(b){sent.push(JSON.parse(new TextDecoder().decode(b)))}
+  close(){closed++}
+ }
+ t.after(()=>{globalThis.WebSocket=old;delete globalThis.WebSocketPair})
+ t.mock.method(globalThis,'fetch',async (url,{headers})=>{
+  if(url.includes('market-quote'))return Response.json({data:{}})
+  if(url.endsWith('/authorize'))return Response.json({data:{authorized_redirect_uri:'wss://feed.upstox.com/path?code=private%2B'+(++auth)}})
+  if(url.endsWith('market-data-feed'))return new Response(null,{status:302,headers:{location:'wss://feed.upstox.com/path?code=redirect'}})
+  attempts++
+  assert.equal(headers.Authorization,undefined)
+  return new Response('sensitive rejection',{status:403,headers:{'cf-ray':'123456789abcdef0-SIN','cf-mitigated':'challenge'}})
+ })
+ await Promise.all([d.wake(),d.wake()])
+ const state=async()=> (await d.fetch(new Request('https://desk.test/state'))).json()
+ const a=await state()
+ assert.equal(attempts,2);assert.equal(auth,2)
+ assert.deepEqual(urls,['wss://feed.upstox.com/path?code=private%2B2'])
+ assert.equal(a.stream.attempts,3);assert.equal(a.stream.depthAt,null)
+ assert.doesNotMatch(JSON.stringify(a),/private|sensitive rejection|code=redirect/)
+ if(success){
+  assert.match(a.stream.lastFailure.reason,/403.*123456789abcdef0-SIN.*challenge/)
+  assert.equal(a.stream.route,'Native WSS')
+  assert.equal(sent.length,1);assert.equal(sent[0].data.instrumentKeys.length,16)
+  d.disconnect();assert.equal(closed,1)
+  now+=10000;await d.wake()
+  assert.equal(urls[1],'wss://feed.upstox.com/path?code=private%2B3')
+  assert.equal(attempts,2);assert.equal(sent.length,2)
+  d.disconnect()
+ }else{
+  assert.match(a.runner,/403.*Native V3 handshake failed/)
+  assert.equal(a.stream.route,null);assert.equal(closed,1);assert.equal(sent.length,0)
+  await d.verifyBroker();assert.equal(auth,2)
+  now+=61000;await d.wake()
+  assert.equal(auth,3);assert.equal(urls.length,1)
+ }
 })

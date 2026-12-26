@@ -2,7 +2,7 @@
 
 **Operating baseline · 26 December 2026 · v19 equity desk · [source revision](https://github.com/rajeshkagitala25/PulseSuper_gpt/tree/f22383439197326837f94251609508fd01bbab21)**
 
-PulseSuper observes Indian market data, evaluates competing long setups and maintains parallel paper positions. A valid decision can be to stay in cash. The immediate reliability priority is the unresolved Upstox V3 upgrade 403. The last verified build header was `desk-19-equity`. Check the current deployment before diagnosing a new incident.
+PulseSuper observes Indian market data, evaluates competing long setups and maintains parallel paper positions. A valid decision can be to stay in cash. The immediate reliability priority is the unresolved Upstox V3 upgrade 403. The v20 build identifier is `desk-20-feed`. Check the current deployment before diagnosing a new incident.
 
 ## Start a task
 
@@ -83,7 +83,7 @@ The lab tests protection after 70% of the planned move with positive estimated n
 
 1. Record build, timestamps, route, response status, redacted trace ID, active sockets, quote age and rolling request counts. Identify the first failing stage. Authorization, WebSocket upgrade, subscription and fresh decoded depth are separate checks.
 2. Check [connection code](cloud/always.mjs) and [Upstox's single-use URL contract](https://upstox.com/developer/api-documentation/get-market-data-feed-authorize-v3/). Obtain a new signed address per attempt. Avoid overlapping verification, reuse and rapid retries. Keep bearer credentials on the API origin. Compare explicit authorisation and documented redirect flow.
-3. In an isolated diagnostic window without active paper exposure, pause paper fills and both quote pollers. Test a single connection and one index. Then verify stock depth separately. Restore prior controls after testing. These isolation steps remain pending live verification.
+3. In v20 use Settings → Verify broker outside the session for a shared NIFTY-only probe. It closes after sending the subscription. After two HTTP 403 responses the Worker can try native WSS with fresh authorization. Check the route and the last failure separately. A successful probe does not demonstrate live depth. In an isolated diagnostic window without active paper exposure, pause paper fills and both quote pollers. Test a single connection and one index. Then verify stock depth separately. Restore prior controls after testing. These isolation steps remain pending live verification.
 4. Compare sequentially with the official SDK from an approved independent free runtime if available. Do not move credentials into untrusted services. Worker-only failure calls for a transport and network comparison. Failure on both calls for checking session limits and broker entitlements with redacted references. Obtain permission before sending a support request.
 5. Verify HTTP 101, decoded fresh prices and two-sided stock depth during market hours, 60 minutes of continuity, closed-tab operation, multiple tabs sharing a connection and recovery after interruption. Confirm stale inputs cannot fill. Keep the incident open until observed.
 
