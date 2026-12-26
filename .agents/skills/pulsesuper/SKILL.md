@@ -5,7 +5,7 @@ description: "PulseSuper project. Route a multi-role change, session review or i
 
 # PulseSuper workflow
 
-Read [PLAYBOOK.md](../../../PLAYBOOK.md) and check the target revision. Use its role directory to open only the relevant instructions. Keep the project paper-only, equity-only and free to run. Never include credentials or private journals in a commit.
+Start with [AGENTS.md](../../../AGENTS.md) and [current state](../../../CURRENT_STATE.md) if not already loaded. Use the [code map](../../../CODE_MAP.md) to select one relevant role first. Follow the paths below only as evidence requires. Read the matching [playbook](../../../PLAYBOOK.md) section for detailed checks. Keep the project paper-only, equity-only and free to run. Never include credentials or private journals in a commit.
 
 - Missing prices or 403 → feed, then instrument. Stop before strategy analysis if quote evidence is missing.
 - Missing entry → regime, breadth, scanner, cost, opposition, lead, allocation and execution. Stop at the first binding rejection.

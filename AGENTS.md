@@ -44,6 +44,13 @@ DEFAULT MODE: PS-LEAN
 
 ## Repository workflow
 
-Start with [CURRENT_STATE.md](CURRENT_STATE.md). Use the [routing skill](.agents/skills/pulsesuper/SKILL.md) when needed to select relevant roles and [playbook sections](PLAYBOOK.md). Skill files guide maintainers and do not activate broker services or authorize trades.
+Read [CURRENT_STATE.md](CURRENT_STATE.md) first. Stop there for a documented status question if it answers the request. For live status, check current evidence. For other tasks, open only what applies.
+
+- Interpret a PS command using its row in [COMMANDS.md](COMMANDS.md).
+- Check the matching [issue](KNOWN_ISSUES.md) before retrying a failed fix.
+- Locate the relevant function and tests in [CODE_MAP.md](CODE_MAP.md). Read the specific lines and expand only for dependencies or conflicting evidence.
+- Consult the applicable [decision](DECISIONS.md) for policy and the [playbook](PLAYBOOK.md) for detailed procedures. Use the [router](.agents/skills/pulsesuper/SKILL.md) for cross-role work.
+
+After material changes update the checkpoint and any affected register. Skill files guide maintainers and do not activate broker services or authorize trades.
 
 Check the actual revision and working tree before editing. Preserve private records and equity-only scope. Update the playbook and affected role checks when policy or ownership changes. Distinguish what was built, tested, deployed and observed on real data.
