@@ -55,7 +55,8 @@ async function requestApproval(d,automatic=false){
 async function restartFeeds(d){
  if(d.busy)await d.busy.catch(()=>{})
  d.disconnect()
- d.streamRetry=d.depthNext=d.snapshotRetry=0
+ d.quoteBatch=d.depthResult=d.backup=null
+ d.streamRetry=d.depthNext=d.snapshotRetry=d.v2Retry=0
  await d.ctx.storage.setAlarm(Date.now()+500)
 }
 async function notifierBody(req){

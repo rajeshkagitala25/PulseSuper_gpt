@@ -1,11 +1,12 @@
 # PulseSuper current state
 
-Updated 26 December 2026. Default workflow is [PS-LEAN](AGENTS.md).
+Default workflow is [PS-LEAN](AGENTS.md).
 
-- **Runtime** — v20 Cloudflare Worker and Durable Object. Verify `desk-20-feed` on the intended host. A build header alone cannot confirm live quotes.
+- **Runtime** — v21 source targets `desk-21-feed`. Verify the deployed header separately. The last verified live build was v20.
 - **Scope** — Paper trading for equities and ETFs. Indices are references. MCX is retired and its historical records remain dormant.
-- **Open incident** — Upstox V3 authorization succeeded in reported attempts, followed by WebSocket upgrade HTTP 403. Cause and live recovery remain unverified. See [FEED-001](KNOWN_ISSUES.md#feed-001) for evidence and closure checks.
-- **Next diagnostic** — Inspect Settings for the latest handshake route and live depth. Outside session Verify broker probes NIFTY only. Compare independent SDK results if denial persists. Keep credentials private.
+- **Feed** — V3 WebSocket, then shared V3 full quotes, then V2 display snapshots only on V3 quote failure. Token delivery still requires V2 profile identity validation.
+- **Open incident** — A user-provided off-hours check passed via Signed upgrade. In-session continuity remains unverified. See [FEED-001](KNOWN_ISSUES.md#feed-001).
+- **Next diagnostic** — Check Settings during trading for fresh ticks, two-sided equity depth and 60 continuous minutes. A reconnect or gap over five seconds resets the depth clock.
 
 [Commands](COMMANDS.md) · [Code map](CODE_MAP.md) · [Decisions](DECISIONS.md) · [Issues](KNOWN_ISSUES.md)
 

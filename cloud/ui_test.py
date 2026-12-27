@@ -31,11 +31,11 @@ with sync_playwright() as p:
    if errors:raise Exception(errors)
    if kind.startswith('standalone'):
     t.wait_for_function("screenSocket?.readyState===1")
-    state['backup']={'prices':{'NSE_INDEX|Nifty 50':{'price':24500,'t':int(time.time()*1000)}}}
+    state['backup']={'source':'V2','prices':{'NSE_INDEX|Nifty 50':{'price':24500,'t':int(time.time()*1000)}}}
     t.evaluate('refresh()')
     assert '24,500' in t.locator('#ticker').inner_text()
     assert 'Snapshot' in t.locator('#ticker').inner_text()
-    assert 'display only' in t.locator('#backupStatus').inner_text()
+    assert 'V2 snapshots for display only' in t.locator('#backupStatus').inner_text()
     state.pop('backup')
     t.evaluate('refresh()')
     assert t.locator('#backupStatus').is_hidden()
@@ -57,6 +57,9 @@ with sync_playwright() as p:
     if name=='Settings' and kind.startswith('standalone'):
      assert 'V2 5' in t.locator('#quoteUsage').inner_text()
      assert all(x in t.locator('#streamInfo').inner_text() for x in ('Native WSS','HTTP 403','unconfirmed'))
+     state['stream'].update(tickAt=stamp,depthAt=stamp,tickFresh=True,depthFresh=True,stable=True,stableMs=3600000)
+     t.evaluate('refresh()')
+     assert all(x in t.locator('#streamInfo').inner_text() for x in ('Last tick · fresh','stock depth · fresh','60 min passed'))
      assert t.locator('#renewURL').inner_text()=='https://local.test/upstox/notifier'
      t.locator('#renewConfig summary').click()
      for key,val in [('Key','client'),('Secret','test-secret'),('User','test-user')]:
@@ -108,7 +111,7 @@ with sync_playwright() as p:
     t.reload();t.locator('#channels button').nth(3).wait_for()
     assert t.locator('[data-view=Orchestrator] > section').first.get_attribute('class')=='hero'
     assert t.locator('.hero').bounding_box()['y']<t.locator('#ticker').bounding_box()['y']<t.locator('#tracker').bounding_box()['y']
-    assert t.locator('#uiBuild').inner_text()=='v20'
+    assert t.locator('#uiBuild').inner_text()=='v21'
     assert t.evaluate('document.documentElement.scrollWidth')<=w
     assert t.locator('#channels button').count()==4
     assert not t.get_by_role('button',name='MCX',exact=True).count()
@@ -140,7 +143,7 @@ with sync_playwright() as p:
     t.evaluate('void refresh()')
     t.wait_for_url('**/?ui=desk-next')
     t.locator('#updatePage').wait_for()
-    state['build']='desk-20-feed'
+    state['build']='desk-21-feed'
     t.evaluate('refresh()')
     assert t.locator('#updatePage').is_hidden()
    assert not errors,errors

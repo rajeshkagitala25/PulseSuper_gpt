@@ -7,7 +7,7 @@ Baseline reviewed 26 December 2026. Use the applicable row. For changes record t
 | D01 | Free-tier, unattended cloud operation | Keep the Worker independent of a personal computer or open tab. Obtain approval for spend. |
 | D02 | Paper only, real market evidence | No broker order routing or generated runtime ticks. Keep fixtures isolated from production and training. |
 | D03 | Equity and ETF scope from [v19](https://github.com/rajeshkagitala25/PulseSuper_gpt/commit/f22383439197326837f94251609508fd01bbab21) | MCX retired, history dormant. Indices are references. Contract labels require actual metadata. Expiry rules do not enable options trading. |
-| D04 | Streaming preferred | V2 snapshots are display only. V3 sampled trading requires explicit opt-in and valid depth. Track it separately. |
+| D04 | Streaming preferred | Try V3 full quotes before V2 display-only snapshots. V3 sampled trading requires explicit opt-in and valid depth. Track it separately. |
 | D05 | Independent ₹5,00,000 paper books | A is the control. Compare B, C and D separately. Respect saved limits. Uncapped testing retains cash, depth, capacity and exposure checks. |
 | D06 | IST session discipline | Stop entries at 15:15. Request closure at 15:30. Carry unfilled quantities for fresh bids. Never invent settlements. |
 | D07 | Evidence before model promotion | Require chronological validation and forward evidence. No automatic promotion to the control or paid per-tick AI. |

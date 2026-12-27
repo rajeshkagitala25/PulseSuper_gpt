@@ -3,11 +3,11 @@ const bridge=read('cloud/bridge.cjs')
 const section=(a,b)=>bridge.slice(bridge.indexOf(a),bridge.indexOf(b))
 function wrap(path){return '(()=>{const module={exports:{}};'+read(path)+';return module.exports})()'}
 const html=read('cloud/mobile.html').replace(/<section id=setup>.*?<\/section>/s,
- '<section id=setup><h2>Upstox V3 · Cloud runner</h2><p id=streamInfo></p><p id=quoteUsage></p><p id=cloudStatus>Checking worker…</p><button id=verify>Verify broker</button><p id=verification role=status></p></section>')
+ '<section id=setup><h2>Upstox V3 · Cloud runner</h2><p id=streamInfo style="white-space:pre-line"></p><p id=quoteUsage></p><p id=cloudStatus>Checking worker…</p><button id=verify>Verify broker</button><p id=verification role=status></p></section>')
  .replace('/*EQUITY_KEYS*/[]',()=>JSON.stringify(require('./quotes.cjs').keys))
  .replace('<p id=latency>', '<p id=screenFeed>Connecting quote stream…</p><p id=latency>')
  .replace('<div class=cols>',()=>read('cloud/lab.html')+'<div class=cols>')
- .replace('function draw(){',()=>read('cloud/notifier-ui.js')+'\n'+read('cloud/lab-ui.js')+'\nfunction draw(){queuePaint();drawNotifier(data?.notifier);drawDepth(data?.depth);if(data?.stream){const s=data.stream,f=s.lastFailure,ist=t=>new Date(t).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"});put("streamInfo","V3 stream · "+(s.route||"disconnected")+" · connection attempts in 60s "+s.attempts+" · last stream depth "+(s.depthAt?ist(s.depthAt)+" IST":"unconfirmed")+(f?" · Last failed attempt "+ist(f.at)+" IST · "+f.route+" · "+f.reason:""))}if(data?.usage)put("quoteUsage","Quote requests · last 60s on this runner · V2 "+data.usage.v2+" · V3 full quotes "+data.usage.v3);drawLab(data?.lab);')
+ .replace('function draw(){',()=>read('cloud/notifier-ui.js')+'\n'+read('cloud/lab-ui.js')+'\nfunction draw(){queuePaint();drawNotifier(data?.notifier);drawDepth(data?.depth);drawStream(data?.stream);if(data?.usage)put("quoteUsage","Quote requests · last 60s on this runner · V2 "+data.usage.v2+" · V3 full quotes "+data.usage.v3);drawLab(data?.lab);')
  .replace('<div data-view=Settings hidden>',()=>'<div data-view=Settings hidden>'+read('cloud/notifier.html')+read('cloud/audit.html'))
  .replace('>Stop entries<','>Stop equities<')
  .replace('let data,localQuote=null',()=> 'let data,localQuote=null\n'+read('cloud/dashboard-feed.js')+'\n')
@@ -31,6 +31,7 @@ ${read('cloud/site.mjs').replace("connect-src 'self'","connect-src 'self' wss://
 ${read('cloud/communication.mjs')}
 ${read('cloud/dashboard-feed.mjs')}
 ${read('cloud/lab.mjs')}
+${read('cloud/stream-health.mjs').replace('export class StreamHealth','class StreamHealth')}
 ${read('cloud/depth.mjs')+'\n'+read('cloud/notifier.mjs')}\n${read('cloud/always.mjs').replace('// LEARN',section('async function history','async function session')).replace('// SESSION',init)}
 `
 fs.mkdirSync('standalone',{recursive:true})

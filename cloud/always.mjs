@@ -169,7 +169,7 @@ async function connectV3(desk){
 function streamInfo(d){
  const now=Date.now()
  return {route:d.ws?d.route:null,attempts:(d.handshakes||[]).filter(t=>t>now-60000).length,
-  depthAt:d.ws?d.streamDepth||null:null,lastFailure:d.lastRefusal||null}
+  ...(d.ws?d.health:new StreamHealth()).view(now),lastFailure:d.lastRefusal||null}
 }
 function subscribe(ws,instrumentKeys=wire.keys,mode='full'){
  try{
@@ -231,29 +231,31 @@ function quoteCount(d,kind,record=false){
  return list.length
 }
 function quoteUsage(d){return {v2:quoteCount(d,'v2'),v3:quoteCount(d,'v3')}}
-async function snapshots(desk,now){
- if(!sessionWindow(now)||desk.ws)return null
- const keys=wire.keys
- if(!keys.length)return null
- if(desk.snapshotPending)return desk.snapshotPending
- if(now<desk.snapshotRetry)return desk.backup
- desk.snapshotRetry=now+10000
- desk.snapshotPending=(async()=>{
+async function snapshots(d,now){
+ if(!sessionWindow(now)||d.ws&&now-Math.max(d.connectedAt,d.health.tick||0)<10000)return null
+ if(d.snapshotPending)return d.snapshotPending
+ if(now<d.snapshotRetry)return d.backup
+ d.snapshotRetry=now+10000
+ d.snapshotPending=(async()=>{
   try{
-   const token=feedToken(activeCredential(desk))
-   quoteCount(desk,'v2',true)
-   const r=await brokerFetch('Market quotes','https://api.upstox.com/v2/market-quote/quotes?instrument_key='+encodeURIComponent(keys.join(',')),{Authorization:'Bearer '+token,Accept:'application/json'})
-   if(!r.ok){desk.snapshotRetry=now+60000;return {error:'Quote API HTTP '+r.status}}
-   const prices={}
-   for(const q of Object.values((await r.json()).data||{})){
-    const key=q?.instrument_token,t=Number(q?.timestamp)||Date.parse(q?.timestamp)
-    if(keys.includes(key)&&positive(q.last_price)&&Number.isSafeInteger(t)&&t>0&&t<=Date.now()+2000)
-     prices[key]={price:q.last_price,t}
+   const {prices}=await fullQuotes(d)
+   return {prices,source:'V3'}
+  }catch{
+   if(Date.now()<d.v2Retry)return {error:'Backup quotes cooling down'}
+   try{
+    const {prices}=await requestQuotes(d,'v2')
+    return {prices,source:'V2'}
+   }catch{
+    d.v2Retry=Date.now()+60000
+    return {error:'Backup quotes unavailable'}
    }
-   return Object.keys(prices).length?{prices}:{error:'No timestamped backup quotes'}
-  }catch{return {error:'Backup quotes unavailable'}}
+  }
  })()
- try{return desk.backup=await desk.snapshotPending}finally{desk.snapshotPending=null}
+ try{
+  d.backup=await d.snapshotPending
+  if(d.backup.error&&d.v2Retry>Date.now())d.snapshotRetry=Math.min(d.v2Retry,d.quoteBatch?.until||d.v2Retry)
+  return d.ws&&d.health.view(Date.now()).tickFresh?null:d.backup
+ }finally{d.snapshotPending=null}
 }
 export class PaperDesk{
  constructor(ctx,env){
@@ -284,7 +286,7 @@ export class PaperDesk{
     if(this.ws){
 
      await openSocket(activeCredential(this),true)
-     return reply({message:(this.streamDepth||0)>Date.now()-5000?'Authorisation passed · recent V3 quotes received':'Authorisation passed · waiting for fresh V3 quotes.'})
+     return reply({message:this.health.view(Date.now()).depthFresh?'Authorisation passed · recent V3 quotes received':'Authorisation passed · waiting for fresh V3 quotes.'})
     }
     if(sessionWindow(Date.now())){
      await this.wake()
@@ -351,8 +353,8 @@ export class PaperDesk{
     return {...s,control:a&&s.date===state.day?labControl(s.segment,a):null}
    }))
    const depth=depthInfo(this,Date.now())
-   const sampled=depth.active&&Object.keys(this.depthResult.prices||{}).length
-   return reply({...state,depth,notifier:notifierState(this),backup:sampled?{prices:this.depthResult.prices,sampled:true}:await snapshots(this,Date.now()),build:dashboardBuild,runner:this.status,usage:quoteUsage(this),stream:streamInfo(this),lab:{fault:this.labFault,segments:lab}})
+   const sampled=depth.active&&Date.now()-this.depthResult.at<=5000&&Object.keys(this.depthResult.prices||{}).length
+   return reply({...state,depth,notifier:notifierState(this),backup:sampled?{prices:this.depthResult.prices,sampled:true,source:"V3"}:await snapshots(this,Date.now()),build:dashboardBuild,runner:this.status,usage:quoteUsage(this),stream:streamInfo(this),lab:{fault:this.labFault,segments:lab}})
   }
   const headers=new Headers(req.headers)
   headers.set('oai-authenticated-user-id','owner')
@@ -385,10 +387,7 @@ export class PaperDesk{
   this.receive=event=>{
    const ticks=wire.decode(new Uint8Array(event.data))
    this.consumeTicks(ticks)
-   for(const [i,p,t,bid,ask,v,aq,bq] of ticks){
-    if(i>=3&&positive(p)&&positive(bid)&&ask>=bid&&positive(aq)&&positive(bq)&&Math.abs(Date.now()-t)<=5000)
-     this.streamDepth=Math.max(this.streamDepth||0,t)
-   }
+   this.health.record(ticks,Date.now())
   }
   this.consumeTicks=ticks=>{
    meter.record(ticks)
@@ -462,7 +461,7 @@ export class PaperDesk{
     if(now<this.streamRetry)return
     this.status='Connecting to Upstox'
     const ws=await feedChannel(this)
-    this.ws=ws;this.streamDepth=0;this.connectedAt=this.lastFrame=Date.now()
+    this.ws=ws;this.health=new StreamHealth();this.snapshotRetry=0;this.connectedAt=this.lastFrame=Date.now()
     ws.addEventListener('message',e=>{
      if(this.ws!==ws||!sessionWindow(Date.now()))return
      this.lastFrame=Date.now()

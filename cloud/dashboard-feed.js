@@ -75,3 +75,17 @@ setInterval(()=>{
 },10000)
 setInterval(()=>{if(!document.hidden)queuePaint()},1000)
 connectScreen()
+
+function drawStream(s){
+ if(!s)return
+ const ist=t=>new Date(t).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})+' IST'
+ const stamp=(t,fresh)=>t?(fresh?'fresh':'stale')+' · '+ist(t):'unconfirmed'
+ const f=s.lastFailure
+ put('streamInfo',[
+  'V3 stream · '+(s.route||'disconnected')+' · attempts in 60s '+s.attempts,
+  'Last tick · '+stamp(s.tickAt,s.tickFresh),
+  'Two-sided stock depth · '+stamp(s.depthAt,s.depthFresh),
+  'Continuous fresh depth · '+Math.floor((s.stableMs||0)/60000)+' min · '+(s.stable?'60 min passed':'60 min required'),
+  f?'Last failed attempt '+ist(f.at)+' · '+f.route+' · '+f.reason:''
+ ].filter(Boolean).join('\n'))
+}

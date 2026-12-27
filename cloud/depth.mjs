@@ -28,6 +28,39 @@ function depthInfo(d,now){
 function quoteMillis(x){
  return typeof x==='string'&&x.includes('T')?Date.parse(x):Number(x)
 }
+// Share a V3 batch across the dashboard and sampler. V2 is display-only.
+class StaleQuotes extends Error {}
+async function requestQuotes(d,version){
+ const token=feedToken(activeCredential(d))
+ quoteCount(d,version,true)
+ const url='https://api.upstox.com/'+version+'/market-quote/quotes?instrument_key='+encodeURIComponent(wire.keys.join(','))
+ const r=await brokerFetch('Full quotes',url,{Authorization:'Bearer '+token,Accept:'application/json'})
+ if(!r.ok)throw new FeedFailure(version.toUpperCase()+' full quotes HTTP '+r.status)
+ const {status,data}=await r.json()
+ if((version==='v3'||status)&&status!=='success')throw new FeedFailure('Quote request failed')
+ const prices={},now=Date.now()
+ for(const q of Object.values(data||{})){
+  const key=q?.instrument_token,t=quoteMillis(q?.timestamp)
+  if(wire.keys.includes(key)&&positive(q.last_price)&&Number.isSafeInteger(t)&&t<=now+1000&&now-t<=5000)
+   prices[key]={price:q.last_price,t}
+ }
+ if(!Object.keys(prices).length)throw new StaleQuotes('No fresh quotes')
+ return {prices,data}
+}
+function fullQuotes(d){
+ const now=Date.now()
+ if(d.quoteBatch&&now<d.quoteBatch.until)return d.quoteBatch.pending
+ const batch={until:Infinity}
+ batch.pending=requestQuotes(d,'v3').then(result=>{
+  batch.until=Date.now()+3000
+  return result
+ },e=>{
+  batch.until=Date.now()+(e instanceof StaleQuotes?3000:60000)
+  throw e
+ })
+ d.quoteBatch=batch
+ return batch.pending
+}
 async function pollDepth(d){
  const start=Date.now()
  const eq=sessionWindow(start)&&!d.ws&&d.engine&&d.date===day(start)&&d.status.includes('HTTP 403')
@@ -36,16 +69,11 @@ async function pollDepth(d){
  if(start<d.depthNext){await scheduleDesk(d,d.depthNext-start);return}
  let data
  try{
-  const token=feedToken(activeCredential(d))
-  quoteCount(d,"v3",true)
-  const r=await brokerFetch('V3 full quotes','https://api.upstox.com/v3/market-quote/quotes?instrument_key='+encodeURIComponent(keys.join(',')),{Authorization:'Bearer '+token,Accept:'application/json'})
-  if(!r.ok)throw new FeedFailure('V3 full quotes HTTP '+r.status)
-  const j=await r.json()
-  if(j?.status!=='success'||!j.data)throw new Error()
-  data=j.data
+  data=(await fullQuotes(d)).data
  }catch(e){
-  d.depthResult={at:Date.now(),count:0,error:e instanceof FeedFailure?e.message:'Full quotes unavailable'}
-  d.depthNext=Date.now()+60000
+  d.depthResult={at:Date.now(),count:0,error:e instanceof FeedFailure||e instanceof StaleQuotes?e.message:'Full quotes unavailable'}
+  d.depthNext=d.quoteBatch?.until||Date.now()+60000
+  if(d.depthNext-Date.now()<10000)await scheduleDesk(d,3000)
   return
  }
  const now=Date.now(),prices={},ticks=[]

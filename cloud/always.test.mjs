@@ -133,7 +133,7 @@ test('Authenticated dashboard matches advertised version even with an older desk
  assert.equal(page.headers.get('x-pulsesuper-build'),build)
  assert.match(page.headers.get('content-security-policy'),/frame-ancestors 'none'/)
  const body=await page.text()
- assert.ok(body.includes('id=uiBuild data-build="'+build+'">v20'))
+ assert.ok(body.includes('id=uiBuild data-build="'+build+'">v21'))
  assert.doesNotMatch(body,/MCX|NATURALGAS|CRUDEOIL/i)
  env.DESK={idFromName:()=>1,get:()=>({fetch:()=>Response.json({build:'old'})})}
  const state=await entry.fetch(new Request('https://desk.test/state',{headers:{authorization}}),env)
@@ -183,6 +183,18 @@ test('Equity V3 stream recovers after 403, snapshots never enter trading or expo
  assert.equal(sent.length,1)
  assert.ok(desk.ws)
  assert.equal((await state()).backup,null)
+ // The socket can be open while no fresh exchange frames arrive.
+ now+=11000
+ const stalled=await state()
+ assert.equal(stalled.backup.source,'V2')
+ assert.equal(stalled.stream.tickFresh,false)
+ assert.equal(stalled.stream.depthFresh,false)
+ assert.equal(stalled.stream.stableMs,0)
+ desk.health.record([[3,100,now,99,101,10,5,5]],now)
+ const recovered=await state()
+ assert.equal(recovered.backup,null)
+ assert.equal(recovered.stream.tickFresh,true)
+ assert.equal(recovered.stream.depthFresh,true)
  await desk.verifyBroker()
  assert.equal(upgrades,1)
  desk.disconnect()
@@ -279,6 +291,7 @@ test('403 depth sampling is opt-in, durable, skips stale, crossed and replayed b
  await state();await d.alarm()
  assert.equal(bearer,'Bearer legacy')
  assert.equal((await state()).depth.count,1)
+ assert.deepEqual((await state()).usage,{v3:1,v2:0})
  assert.equal(d.engine.bars.size,0)
  assert.equal((await mode(true,'https://wrong.test')).status,403)
  assert.equal((await mode(true)).status,200)
@@ -293,7 +306,7 @@ test('403 depth sampling is opt-in, durable, skips stale, crossed and replayed b
  assert.equal((await mode(false)).status,200)
  now+=3001;stamp=now;await d.alarm()
 })
-test('V2 batches 16 equity keys once per cooldown across tabs, with rolling counts and no evening calls',async t=>{
+test('V3 batches 16 equity keys once per cooldown across tabs, with rolling counts and no evening calls',async t=>{
  const ctx=context(),d=new PaperDesk(ctx,{UPSTOX_ACCESS_TOKEN:'fixture'})
  let now=Date.UTC(2026,11,24,5),calls=0,bad=false
  t.mock.method(Date,'now',()=>now)
@@ -301,26 +314,68 @@ test('V2 batches 16 equity keys once per cooldown across tabs, with rolling coun
  t.mock.method(globalThis,'fetch',async url=>{
   calls++;urls.push(new URL(url))
   if(bad)return new Response('',{status:429})
-  return Response.json({data:{}})
+  return Response.json({status:'success',data:{a:{instrument_token:'NSE_INDEX|Nifty 50',timestamp:now,last_price:25000}}})
  })
  const state=async()=> (await d.fetch(new Request('https://desk.test/state'))).json()
  for(let i=0;i<20;i++){
   const [a]=await Promise.all([state(),state()])
   assert.ok(!('mcx' in a))
-  assert.equal(a.usage.v2,calls)
+  assert.equal(a.usage.v3,calls)
+  assert.equal(a.usage.v2,0)
+  assert.equal(a.backup.source,'V3')
   now+=3000
  }
  assert.equal(calls,5)
- assert.ok(urls.every(u=>u.pathname==='/v2/market-quote/quotes'&&u.searchParams.get('instrument_key').split(',').length===16&&!u.href.includes('MCX')))
+ assert.ok(urls.every(u=>u.pathname==='/v3/market-quote/quotes'&&u.searchParams.get('instrument_key').split(',').length===16&&!u.href.includes('MCX')))
  bad=true
- assert.equal((await state()).usage.v2,5)
- assert.equal(calls,6)
- now+=59000;await state();assert.equal(calls,6)
- now+=1000;await state();assert.equal(calls,7)
- now=Date.UTC(2026,11,24,15)
- assert.equal((await state()).usage.v2,0)
+ assert.deepEqual((await state()).usage,{v3:5,v2:1})
  assert.equal(calls,7)
+ now+=59000;await state();assert.equal(calls,7)
+ bad=false
+ now+=10000
+ assert.equal((await state()).backup.source,'V3')
+ assert.equal(calls,8)
+ now=Date.UTC(2026,11,24,15)
+ assert.deepEqual((await state()).usage,{v3:0,v2:0})
+ assert.equal(calls,8)
  assert.equal((await d.fetch(new Request('https://desk.test/mcx'))).status,404)
+})
+test('stale V3 falls back to V2 only for display and automatically returns to V3',async t=>{
+ let now=Date.UTC(2026,11,24,5),stale=true
+ t.mock.method(Date,'now',()=>now)
+ const d=new PaperDesk(context(),{UPSTOX_ACCESS_TOKEN:'fixture'})
+ const state=async()=> (await d.fetch(new Request('https://desk.test/state'))).json()
+ const calls=[]
+ t.mock.method(globalThis,'fetch',async url=>{
+  const version=new URL(url).pathname.split('/')[1]
+  calls.push(version)
+  return Response.json({status:'success',data:{a:{instrument_token:'NSE_INDEX|Nifty 50',timestamp:now-(version==='v3'&&stale?6000:0),last_price:25000}}})
+ })
+ const [a,b]=await Promise.all([state(),state()])
+ assert.equal(a.backup.source,'V2')
+ assert.equal(b.stream.tickFresh,false)
+ assert.equal(a.stream.stable,false)
+ now+=10000;stale=false
+ assert.equal((await state()).backup.source,'V3')
+ assert.deepEqual(calls,['v3','v2','v3'])
+})
+import {StreamHealth} from './stream-health.mjs'
+test('only uninterrupted fresh two-sided WebSocket depth passes 60 minutes',()=>{
+ const h=new StreamHealth(),start=Date.UTC(2026,11,24,5)
+ const book=t=>[3,100,t,99,101,100,10,10]
+ h.record([[0,100,start],[3,100,start,101,99,1,1,1],book(start-6000)],start)
+ assert.ok(h.view(start).tickFresh)
+ assert.equal(h.view(start).depthAt,null)
+ for(let elapsed=0;elapsed<=3600000;elapsed+=4000){
+  const t=start+elapsed
+  h.record([book(t)],t)
+  assert.equal(h.view(t).stable,elapsed===3600000)
+ }
+ const later=start+3606000
+ assert.equal(h.view(later).stable,false)
+ h.record([book(later)],later)
+ assert.equal(h.view(later).stableMs,0)
+ assert.equal(new StreamHealth().view(later).depthFresh,false)
 })
 test('archived commodity rows cannot start a desk or affect equity books',async()=>{
  const ctx=context(),sql=ctx.storage.sql
