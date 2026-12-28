@@ -31,6 +31,7 @@ ${read('cloud/site.mjs').replace("connect-src 'self'","connect-src 'self' wss://
 ${read('cloud/communication.mjs')}
 ${read('cloud/dashboard-feed.mjs')}
 ${read('cloud/lab.mjs')}
+${read('cloud/options.mjs')}
 ${read('cloud/stream-health.mjs').replace('export class StreamHealth','class StreamHealth')}
 ${read('cloud/depth.mjs')+'\n'+read('cloud/notifier.mjs')}\n${read('cloud/always.mjs').replace('// LEARN',section('async function history','async function session')).replace('// SESSION',init)}
 `

@@ -142,7 +142,7 @@ button,select{font-weight:550;font-size:13px}
 <section class=ticker id=ticker></section>
 <p id=latency>Upstox V3 · Waiting for market data</p>
 <div data-view=Orchestrator>
-<section id=tracker><div class=row><h2>Execution tracker</h2><small id=uiBuild data-build="desk-21-feed">v21</small><select id=bookFilter aria-label="Paper book" hidden><option value="">All books</option><option value=A>A · Control</option><option value=B>B · Adaptive</option><option value=C>C · Statistical</option><option value=D>D · Hybrid</option></select></div><p class=mandate>Long only · Stocks &amp; ETFs · Indices for reference · Options off</p><div class=tags id=filters></div><div class=neg role=status id=feedGap></div><div class=note id=scope></div><div id=positions class=tradeGrid role=region aria-label="Trades by instrument" tabindex=0>
+<section id=tracker><div class=row><h2>Execution tracker</h2><small id=uiBuild data-build="desk-22-options">v22</small><select id=bookFilter aria-label="Paper book" hidden><option value="">All books</option><option value=A>A · Control</option><option value=B>B · Adaptive</option><option value=C>C · Statistical</option><option value=D>D · Hybrid</option><option id=optionFilter value=O hidden>O · Index options</option></select></div><p class=mandate id=optionStatus>NSE shares &amp; ETFs</p><div class=tags id=filters></div><div class=neg role=status id=feedGap></div><div class=note id=scope></div><div id=positions class=tradeGrid role=region aria-label="Trades by instrument" tabindex=0>
 <table aria-label="Execution tracker"><thead><tr><th scope=col>Instrument</th><th scope=col>Entry</th><th scope=col>Stop loss</th><th scope=col>Target</th><th scope=col><span class=fullLabel>Current / exit</span><span class=shortLabel>Now/exit</span></th><th scope=col>Net ₹</th></tr></thead><tbody id=tradeRows></tbody></table></div></section>
 <div class=cols><section><div class=row><h2>Decision journal</h2><a id=journal href="/session" download="session.json" hidden>Equity session ↓</a></div><div id=decisions></div></section>
 <section><h2>Paper account</h2><p>Realised P&amp;L · today</p><div id=pnl class=amount>—</div><p id=summary>No session yet</p><div id=account></div></section></div></div>
@@ -169,7 +169,7 @@ function instrument(o){
  if(['CE','PE'].includes(opt.instrument_type)){
   const {instrument_type:right,asset_symbol:asset,strike_price:strike,expiry,instrument_key:key}=opt
   const exchange=key?.split('|')[0]
-  if(!['NSE_FO','BSE_FO'].includes(exchange)||!asset||!Number.isFinite(strike)||strike<=0||
+  if((asset==='SENSEX'&&exchange!=='BSE_FO')||(['NIFTY','BANKNIFTY'].includes(asset)&&exchange!=='NSE_FO')||!['NSE_FO','BSE_FO'].includes(exchange)||!asset||!Number.isFinite(strike)||strike<=0||
     !Number.isSafeInteger(expiry)||expiry<1e12||expiry>8e15||o.key&&o.key!==key)
    return {name:'Unresolved option',type:'Option',option:true,warning:'Check contract details'}
   const date=new Date(expiry).toLocaleDateString('en-GB',{timeZone:'Asia/Kolkata',dateStyle:'medium'})
@@ -296,7 +296,9 @@ function revealTracker(){
 }
 function labOrders(today,now){
  const list=[]
- for(const s of data.lab?.segments||[])for(const b of s.books){
+ const segments=[...(data.lab?.segments||[])]
+ if(data.options)segments.push({date:data.options.date,books:[data.options]})
+ for(const s of segments)for(const b of s.books){
   function add(o,st){
    const done=st==='Settled',armed=st==='Armed'
    const i=o.contract?['NIFTY','BANKNIFTY','SENSEX'].indexOf(o.contract.asset_symbol):names.indexOf(o.key)
@@ -378,7 +380,10 @@ function displayBoard(s,live){
  const allOrders=[...q.map(x=>[x,'Armed']),...open.map(x=>[x,'Open']),...logsToday.map(x=>[x,'Settled'])]
  const items=allOrders.filter(([o])=>matches(o.i))
  const challengers=labOrders(data.today,now)
- $('bookFilter').hidden=!data.lab?.segments?.length
+ const ob=data.options
+ $('optionFilter').hidden=!ob
+ put('optionStatus',data.optionFault|| (ob?'A–D · NSE shares & ETFs | O · Index options · Settled net ₹'+fmt(ob.pnl)+' (estimated charges) · '+ob.reasons.join(' · '):'NSE shares & ETFs'))
+ $('bookFilter').hidden=!ob&&!data.lab?.segments?.length
  const bookId=$('bookFilter').hidden?'':$('bookFilter').value
  const combined=items.concat(challengers.filter(([o])=>matches(o.i))).filter(([o])=>!bookId||(o.book||'A')===bookId)
  const narrowed=combined.filter(([o,st])=>filter==='All'||filter===st||filter==='Trailing'&&st==='Open'&&!o.exiting&&o.stop>o.initialStop||filter==='Exit pending'&&st==='Open'&&o.exiting)
@@ -405,7 +410,7 @@ function displayBoard(s,live){
    const info=instrument(o),title=info.name
    const side=done?'Buy → Sell':held?'Buy · Long':'Buy pending'
    const status=done?'Settled':wait?'Exit pending':held&&o.stop>o.initialStop?'Trailing':st
-   const price=done?o.exit:held?o.mark:rows[o.i]?.price
+   const price=done?o.exit:held||info.option?o.mark:rows[o.i]?.price
    const figures=o.book?null:tradeFigures(o,done)
    const net=done?o.net:!held?null:o.book?o.net:figures?figures.net+(o.net||0):null
    const tr=child(body,'tr','','order'+(wait?' pending':''))
@@ -413,7 +418,10 @@ function displayBoard(s,live){
    const toggle=child(th,'button','','tradeButton')
    toggle.type='button';toggle.dataset.ref=ref
    const label=child(toggle,'span',title)
-   child(label,'small',side+' · '+info.type,'side')
+   const units=o.initialQty??o.qty,lot=o.contract?.lot_size
+   const venue=info.option&&info.key?info.key.split('_')[0]:''
+   const quantity=units?(info.option&&lot&&units%lot===0?units/lot+' lot'+(units===lot?'':'s')+' × '+lot+' = '+units+' units':units+(info.type==='NSE stock'?' shares':' units')):''
+   child(label,'small',[side,info.type,venue,quantity].filter(Boolean).join(' · '),'side')
    if(info.warning)child(label,'small',info.warning,'stale')
    child(label,'small',['Book '+(o.book||'A'),status,old?'Stale':''].filter(Boolean).join(' · '),old?'stale':'')
    for(const value of [o.entry,o.stop,o.target,price])child(tr,'td',fmt(value))
@@ -442,12 +450,13 @@ function displayBoard(s,live){
     child(head,'strong',title)
     child(head,'span',status,wait||!held?'tag':'badge')
     child(card,'small',['Paper',side,info.type,info.expiry?'Expiry '+info.expiry:''].filter(Boolean).join(' · '))
+    if(info.option)child(card,'small',[info.key,quantity,o.source,o.momentum!=null?'5m '+(100*o.momentum).toFixed(3)+'%':'',o.reason].filter(Boolean).join(' · '))
     if(info.warning)child(card,'small',info.warning+(o.name&&!o.name.includes('|')?' · Saved as '+o.name:''),'neg')
     const filled=o.t
     const time=t=>t?clock(t):'—'
     child(card,'small',[o.strategy||'Setup','Proposed '+time(o.created),filled?'Filled '+time(filled):'',done?'Closed '+time(o.closed):'','IST'].filter(Boolean).join(' · '))
     const values=child(card,'div','','values')
-    for(const [k,v] of [[held||done?'Entry':'Trigger',fmt(o.entry)],[done?'Avg exit':held?'Last bid':'Last price',fmt(price)],info.option?['Units',o.qty??'—']:[info.type==='NSE ETF'?'ETF units':held?'Shares left':'Shares',o.qty??'—'],['Stop',fmt(o.stop)],['Target',fmt(o.target)],o.book?['Rank',fmt(o.rank)]:['Net reward / risk',netRatio(o)==null?'—':netRatio(o).toFixed(2)+'×']])metric(values,k,v)
+    for(const [k,v] of [[held||done?'Entry':'Trigger',fmt(o.entry)],[done?'Avg exit':held?'Last bid':'Last price',fmt(price)],info.option?[held?'Units left':'Units',done?o.initialQty:o.qty??'—']:[info.type==='NSE ETF'?'ETF units':held?'Shares left':'Shares',o.qty??'—'],['Stop',fmt(o.stop)],['Target',fmt(o.target)],o.book?['Rank',fmt(o.rank)]:['Net reward / risk',netRatio(o)==null?'—':netRatio(o).toFixed(2)+'×']])metric(values,k,v)
     if(o.target>o.stop&&Number.isFinite(price)){
      const bar=child(card,'div','','track')
      for(const x of [o.entry,price])child(bar,'i','').style.left=Math.max(0,Math.min(99,100*(x-o.stop)/(o.target-o.stop)))+'%'

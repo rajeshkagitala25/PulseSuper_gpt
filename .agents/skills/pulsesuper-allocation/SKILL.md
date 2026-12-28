@@ -19,4 +19,6 @@ Review competing proposals, exposure overlap, position limits and cash allocatio
 
 ## Acceptance check
 
+Test O under simultaneous signals. Compare desired lots and filled units against contract size, freeze, depth, cash and risk caps.
+
 Race two bank proposals and two orders competing for the last cash. Verify no double spend, no duplicate group and no new entry after cutoff. Cite the test or observed event and distinguish missing evidence from a pass.

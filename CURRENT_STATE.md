@@ -2,8 +2,8 @@
 
 Default workflow is [PS-LEAN](AGENTS.md).
 
-- **Runtime** — v21 source targets `desk-21-feed`. Verify the deployed header separately. The last verified live build was v20.
-- **Scope** — Paper trading for equities and ETFs. Indices are references. MCX is retired and its historical records remain dormant.
+- **Runtime** — v22 targets `desk-22-options`. v21 verified before release. Check the public build header separately.
+- **Scope** — A–D paper trade NSE shares and ETFs. Worker book O independently paper trades listed NIFTY, BANKNIFTY and SENSEX options. Verify broker metadata and first contract depth in session. No live option fill verified. MCX is retired and its historical records remain dormant.
 - **Feed** — V3 WebSocket, then shared V3 full quotes, then V2 display snapshots only on V3 quote failure. Token delivery still requires V2 profile identity validation.
 - **Open incident** — A user-provided off-hours check passed via Signed upgrade. In-session continuity remains unverified. See [FEED-001](KNOWN_ISSUES.md#feed-001).
 - **Next diagnostic** — Check Settings during trading for fresh ticks, two-sided equity depth and 60 continuous minutes. A reconnect or gap over five seconds resets the depth clock.

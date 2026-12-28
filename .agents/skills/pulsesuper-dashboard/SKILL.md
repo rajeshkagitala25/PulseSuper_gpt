@@ -19,4 +19,6 @@ Change the orchestrator, table, instrument labels, mobile layout or stale-state 
 
 ## Acceptance check
 
+Check O rows show the venue, strike, CE or PE, expiry and filled lots × lot size. Keep A–D in shares or ETF units.
+
 Verify 390 and 1376 px, keyboard toggles, no page overflow, an armed row without net, a partial exit and a missing strike without guessing. Cite the test or observed event and distinguish missing evidence from a pass.

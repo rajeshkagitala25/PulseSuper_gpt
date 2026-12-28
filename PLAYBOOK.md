@@ -40,7 +40,7 @@ These are twelve logical responsibilities and three supporting workflows. Use th
 - The unattended target is the Cloudflare Worker built by [standalone.cjs](cloud/standalone.cjs), with a shared DESK Durable Object and SQLite. The browser displays state. A closed tab or sleeping MacBook must leave the cloud runner independent. Treat the foreground Site, local tools and their stores as separate environments.
 - Keep the free tier and deterministic tick path. Grok and GPT integrations are outside the baseline. No paid inference, generated runtime quotes, broker orders, leverage or shorts. Isolated fixtures belong in tests only.
 - v19 retires MCX including subscriptions, polling, trading, dashboards and evening reports. Leave archived rows dormant. Do not count them in today's equity totals or manufacture settlements.
-- NIFTY 50, BANK NIFTY and SENSEX are references. The configured batch also includes ten stocks and three ETFs. Trade paper stock and ETF units only on their own quotes. Contract display and expiry checks alone do not establish options execution. For future eligible metadata require an unexpired listed NIFTY or SENSEX expiry within the current IST Monday–Sunday week and BANKNIFTY within the current month. No silent rollover. Never infer CE or PE from a direction, segment or price.
+- NIFTY 50, BANK NIFTY and SENSEX are references in A–D. Worker book O uses these signals to select actual Upstox contracts from /v2/option/contract, then subscribes to their own V3 depth. The configured batch also includes ten stocks and three ETFs. Trade paper stock and ETF units only on their own quotes. Contract display and expiry checks alone do not establish options execution. Require an unexpired listed NIFTY or SENSEX expiry within the current IST Monday–Sunday week and BANKNIFTY within the current month. No silent rollover. Never infer CE or PE from a direction, segment or price.
 
 ## Daily workflow in IST
 
@@ -75,7 +75,10 @@ Each book starts with ₹5,00,000 independently. The owner selected uncapped pap
 | A · control | Legacy quality ranking, up to two open positions | Check original stop distance R, protection near +1R and +1.5R and native costs. |
 | B · adaptive | Rule ranking, up to four | Check adverse regime, conservative net edge, time decay and weak assessments. B closed outcomes supply lab training. |
 | C · statistical | Up to four, abstains until review gate passes | Check model version and probability floor 0.50. |
+| O · index momentum | One per index. Separate ₹5 lakh ledger, no training or contribution to A. | Inspect options.checks in the session export and the exact contract key. Require fresh V3 stream or opted-in V3 sampling. |
 | D · hybrid | Up to four, rules fallback then blended ranking | Identify fallback explicitly. Check probability floor 0.55 when ready. |
+
+Book O uses six consecutive completed minute closes. Aligned 1/3/5-minute returns select CE for rising and PE for falling. Select nearest listed strike at the last close, earliest eligible expiry. Absolute five-minute moves of 0.05%, 0.10% and 0.20% request 1, 2 and 3 lots respectively. Stronger proposals in the same frame go first. Check the following ask within five seconds, whole lots, freeze quantity, cash, estimated costs, caps and net reward at least equal to risk. Initial premium stop is 10% down, target 20% up, trailing 6% below peak after a 10% rise. Fees and thresholds are research assumptions. Expired residuals require reconciliation and block entry. No post-expiry fills.
 
 The lab tests protection after 70% of the planned move with positive estimated net. It uses a cost floor and volatility allowance. This is a policy under evaluation. The lab's size and rank rules are heuristics. Global portfolio optimisation, individually verified broker fees and proven profit improvement remain open.
 
@@ -118,4 +121,4 @@ Check both desktop and mobile widths, stale feeds, duplicate frames, failed auth
 
 **Reusable request** — PS-BUILD · objective · observed behaviour · expected outcome · affected books · constraints · acceptance evidence. Proceed with routine decisions and report only meaningful changes and unresolved issues.
 
-[Earlier implementation notes and release history](https://github.com/rajeshkagitala25/PulseSuper_gpt/blob/f22383439197326837f94251609508fd01bbab21/PLAYBOOK.md) remain available for historical comparison. The equity-only policy supersedes older MCX plans.
+[Earlier implementation notes and release history](https://github.com/rajeshkagitala25/PulseSuper_gpt/blob/f22383439197326837f94251609508fd01bbab21/PLAYBOOK.md) remain available for historical comparison. The current scope supersedes older MCX plans.

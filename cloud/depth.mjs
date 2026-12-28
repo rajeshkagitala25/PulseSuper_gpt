@@ -33,7 +33,7 @@ class StaleQuotes extends Error {}
 async function requestQuotes(d,version){
  const token=feedToken(activeCredential(d))
  quoteCount(d,version,true)
- const url='https://api.upstox.com/'+version+'/market-quote/quotes?instrument_key='+encodeURIComponent(wire.keys.join(','))
+ const url='https://api.upstox.com/'+version+'/market-quote/quotes?instrument_key='+encodeURIComponent(wire.keys.concat(version==='v3'&&d.depthMode&&d.options?d.options.keys():[]).join(','))
  const r=await brokerFetch('Full quotes',url,{Authorization:'Bearer '+token,Accept:'application/json'})
  if(!r.ok)throw new FeedFailure(version.toUpperCase()+' full quotes HTTP '+r.status)
  const {status,data}=await r.json()
@@ -76,18 +76,18 @@ async function pollDepth(d){
   if(d.depthNext-Date.now()<10000)await scheduleDesk(d,3000)
   return
  }
- const now=Date.now(),prices={},ticks=[]
+ const now=Date.now(),prices={},ticks=[],options=[],fo=d.options?.keys()||[]
  let count=0
  d.depthSeen??=new Map()
  for(const q of Object.values(data)){
   const key=q?.instrument_token
-  if(!keys.includes(key))continue
+  if(!keys.includes(key)&&!fo.includes(key))continue
   const i=wire.keys.indexOf(key),p=q.last_price,t=quoteMillis(q.timestamp)
   if(!positive(p)||!Number.isSafeInteger(t)||t>now+1000||now-t>5000||day(t)!==day(now))continue
-  prices[key]={price:p,t}
+  if(i>=0)prices[key]={price:p,t}
   if(t<=(d.depthSeen.get(key)||0))continue
-  if(i<0||!sessionWindow(now)||d.ws)continue
-  if(i<3){
+  if(!sessionWindow(now)||d.ws)continue
+  if(i>=0&&i<3){
    if(d.depthMode){ticks.push([i,p,t]);d.depthSeen.set(key,t)}
    continue
   }
@@ -95,6 +95,7 @@ async function pollDepth(d){
   if(!Number.isSafeInteger(trade)||Math.abs(now-trade)>5000||trade>t+1000||
    !positive(buy?.price)||!positive(sell?.price)||sell.price<buy.price||
    ![buy.quantity,sell.quantity].every(x=>Number.isSafeInteger(x)&&x>0)||!positive(q.volume))continue
+  if(i<0){options.push([key,p,t,buy.price,sell.price,q.volume,sell.quantity,buy.quantity]);continue}
   if(t<=(d.engine.book.last[i]||0))continue
   count++
   if(!d.depthMode)continue
@@ -109,6 +110,7 @@ async function pollDepth(d){
  if(ticks.length&&ticks.some(([i])=>i>=3)&&!d.ws&&sessionWindow(Date.now())){
   const seq=d.engine.book.sequence
   d.consumeTicks(ticks)
+  optionFrame(d,ticks,options,"V3 sampled")
   if(d.engine.book.sequence!==seq||!d.lastPollSave||now-d.lastPollSave>=10000){
    await d.save();d.lastPollSave=now
   }

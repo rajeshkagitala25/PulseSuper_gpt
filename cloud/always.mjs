@@ -208,6 +208,13 @@ async function feedChannel(desk){
  const ch={
   addEventListener(type,fn){if(type==='message')ch.message=fn;else if(type==='close')ch.closed=fn},
   terminate(e){if(clients.delete(ch))ch.closed?.(e||{})},
+  syncOptions(list){
+   const next=wire.keys.concat(list)
+   for(const [method,instrumentKeys] of [['unsub',keys.filter(k=>!next.includes(k))],['sub',next.filter(k=>!keys.includes(k))]]){
+    if(instrumentKeys.length)ws.send(new TextEncoder().encode(JSON.stringify({guid:crypto.randomUUID(),method,data:{mode:'full',instrumentKeys}})))
+   }
+   keys=next
+  },
   start(list){
    keys=list
    try{ws.send(new TextEncoder().encode(JSON.stringify({guid:crypto.randomUUID(),method:'sub',data:{mode:'full',instrumentKeys:list}})))}
@@ -267,6 +274,8 @@ export class PaperDesk{
   this.capped=ctx.storage.sql.exec("SELECT value FROM controls WHERE name='limits'").toArray()[0]?.value==='capped'
   guarded(this,()=>auditInit(this))
   try{this.lab=new DecisionLab(ctx.storage.sql)}catch{this.labFault='Cannot restore paper challenger ledgers'}
+  try{this.options=new OptionDesk(ctx.storage.sql);this.options.clock(Date.now())}
+  catch{this.optionFault='Options paused · cannot restore ledger'}
   this.applyLimits(this.capped)
   this.status='Waiting for scheduled session'
  }
@@ -354,7 +363,7 @@ export class PaperDesk{
    }))
    const depth=depthInfo(this,Date.now())
    const sampled=depth.active&&Date.now()-this.depthResult.at<=5000&&Object.keys(this.depthResult.prices||{}).length
-   return reply({...state,depth,notifier:notifierState(this),backup:sampled?{prices:this.depthResult.prices,sampled:true,source:"V3"}:await snapshots(this,Date.now()),build:dashboardBuild,runner:this.status,usage:quoteUsage(this),stream:streamInfo(this),lab:{fault:this.labFault,segments:lab}})
+   return reply({...state,options:this.options?.view(Date.now()),optionFault:this.optionFault,depth,notifier:notifierState(this),backup:sampled?{prices:this.depthResult.prices,sampled:true,source:"V3"}:await snapshots(this,Date.now()),build:dashboardBuild,runner:this.status,usage:quoteUsage(this),stream:streamInfo(this),lab:{fault:this.labFault,segments:lab}})
   }
   const headers=new Headers(req.headers)
   headers.set('oai-authenticated-user-id','owner')
@@ -366,8 +375,18 @@ export class PaperDesk{
    this.applyLimits(controls.limits==='capped')
    if(controls.stop===day(Date.now())){
     if(this.engine)this.engine.book.userStop=this.engine.book.halt=true
+    if(this.options)this.options.b.queue=[]
     labRun(this,l=>l.pause('Equity','Owner stop',Date.now()))
    }
+  }
+  if(path==='/session'&&result.ok&&this.options){
+   const record=await result.json()
+   if(record){
+    const saved=this.ctx.storage.sql.exec('SELECT payload FROM index_books WHERE date=?',record.day).toArray()[0]
+    if(record.day===this.options.b.date)record.options=this.options.view(Date.now(),true)
+    else if(saved)record.options=JSON.parse(saved.payload)
+   }
+   return reply(record)
   }
   return result
  }
@@ -385,9 +404,15 @@ export class PaperDesk{
   this.lastEvent=saved?.book?.sequence||0
   this.engine=engine;this.meter=meter;this.date=date;this.save=sync
   this.receive=event=>{
-   const ticks=wire.decode(new Uint8Array(event.data))
-   this.consumeTicks(ticks)
-   this.health.record(ticks,Date.now())
+   const universe=wire.keys.concat(this.options?.keys()||[])
+   const all=wire.decode(new Uint8Array(event.data),universe)
+   const ticks=all.filter(([i])=>i<wire.keys.length)
+   if(ticks.length){
+    this.consumeTicks(ticks)
+    this.health.record(ticks,Date.now())
+   }
+   const depth=all.filter(([i])=>i>=wire.keys.length).map(([i,...q])=>[universe[i],...q])
+   optionFrame(this,ticks,depth,'V3 stream')
   }
   this.consumeTicks=ticks=>{
    meter.record(ticks)
@@ -436,11 +461,16 @@ export class PaperDesk{
  alarm(){return this.wake()}
  disconnect(){
   labRun(this,l=>l.disconnect('Equity'))
+  if(this.options)this.options.b.queue=[]
   const old=this.ws;this.ws=null
   try{old?.close()}catch{}
  }
  async run(){
   const now=Date.now(),date=day(now)
+  if(this.options&&!this.optionFault)try{
+   this.options.clock(now)
+   if(this.options.b.open.length)this.options.save()
+  }catch{this.optionFault='Options paused · cannot save ledger'}
   if(!sessionWindow(now)){
    this.disconnect()
    if(this.engine&&this.date===date){await this.save();await this.finish()}
@@ -468,9 +498,10 @@ export class PaperDesk{
      try{this.receive(e)}catch{this.disconnect();this.status='V3 decode error'}
     })
     for(const event of ['close','error'])ws.addEventListener(event,()=>{
-     if(this.ws===ws){labRun(this,l=>l.disconnect('Equity'));this.ws=null;this.status='Disconnected · retry scheduled';heartbeat(this)}
+     if(this.ws===ws){if(this.options)this.options.b.queue=[];labRun(this,l=>l.disconnect('Equity'));this.ws=null;this.status='Disconnected · retry scheduled';heartbeat(this)}
     })
     ws.start(wire.keys)
+    ws.syncOptions(this.options?.keys()||[])
    }
    this.streamRetry=0;this.polledAt=0
    this.status='V3 socket connected'

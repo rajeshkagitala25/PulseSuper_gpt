@@ -53,4 +53,4 @@ Read [CURRENT_STATE.md](CURRENT_STATE.md) first. Stop there for a documented sta
 
 After material changes update the checkpoint and any affected register. Skill files guide maintainers and do not activate broker services or authorize trades.
 
-Check the actual revision and working tree before editing. Preserve private records and equity-only scope. Update the playbook and affected role checks when policy or ownership changes. Distinguish what was built, tested, deployed and observed on real data.
+Check the actual revision and working tree before editing. Preserve private records and NSE cash and listed equity index option scope. Update the playbook and affected role checks when policy or ownership changes. Distinguish what was built, tested, deployed and observed on real data.
