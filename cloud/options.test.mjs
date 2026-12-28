@@ -111,3 +111,19 @@ test('Worker subscribes via shared V3, isolates option premiums and exports fill
  assert.equal(journal.options.open[0].contract.instrument_type,'CE')
  d.disconnect()
 })
+
+test('stock universe excludes ETFs and conflicting venue or month, fills NSE PE using its lot size',()=>{
+ const {o,run}=warm()
+ const stock={...raw(0,'PE'),underlying_type:'EQUITY',underlying_key:wire.keys[3],instrument_key:'NSE_FO|909',lot_size:25}
+ const cs=indexContracts([stock,{...stock,expiry:'2027-01-20'},{...stock,exchange:'BSE'},{...stock,underlying_type:'INDEX'}],3,now)
+ assert.equal(cs.length,1)
+ assert.equal(cs[0].asset_symbol,'RELIANCE')
+ assert.equal(indexContracts([{...stock,underlying_key:wire.keys[13]}],13,now).length,0)
+ o.feeds[3].rows=cs
+ for(let i=0;i<=6;i++)run(at+i*60000,[],[[3,10000-6*i,at+i*60000]])
+ for(const t of [at+360001,at+360100])run(t,[[stock.instrument_key,100,t,100,100.05,700,100,100]])
+ const p=o.b.open[0]
+ assert.equal(p.contract.instrument_type,'PE')
+ assert.equal(p.size,75)
+ assert.equal(p.key,stock.instrument_key)
+})

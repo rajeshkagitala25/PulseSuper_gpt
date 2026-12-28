@@ -19,6 +19,6 @@ Check broker identity, weekly or monthly expiry, quote freshness, spread and exe
 
 ## Acceptance check
 
-Validate O against the original underlying and NSE_FO for NIFTY and BANKNIFTY or BSE_FO for SENSEX. Reject incorrect rights, keys and expiries.
+Validate O against the original underlying and NSE_FO for NIFTY, BANKNIFTY and eligible NSE equities or BSE_FO for SENSEX. Reject incorrect rights, keys and expiries.
 
 Reject expired or next-period substitutes, crossed quotes and duplicate timestamps. A spot index cannot become a call based on trend. Cite the test or observed event and distinguish missing evidence from a pass.

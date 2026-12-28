@@ -7,7 +7,7 @@ const html=read('cloud/mobile.html').replace(/<section id=setup>.*?<\/section>/s
  .replace('/*EQUITY_KEYS*/[]',()=>JSON.stringify(require('./quotes.cjs').keys))
  .replace('<p id=latency>', '<p id=screenFeed>Connecting quote stream…</p><p id=latency>')
  .replace('<div class=cols>',()=>read('cloud/lab.html')+'<div class=cols>')
- .replace('function draw(){',()=>read('cloud/notifier-ui.js')+'\n'+read('cloud/lab-ui.js')+'\nfunction draw(){queuePaint();drawNotifier(data?.notifier);drawDepth(data?.depth);drawStream(data?.stream);if(data?.usage)put("quoteUsage","Quote requests · last 60s on this runner · V2 "+data.usage.v2+" · V3 full quotes "+data.usage.v3);drawLab(data?.lab);')
+ .replace('function draw(){',()=>read('cloud/notifier-ui.js')+'\n'+read('cloud/lab-ui.js')+'\nfunction draw(){queuePaint();drawNotifier(data?.notifier);drawDepth(data?.depth);drawStream(data?.stream);if(data?.usage)put("quoteUsage","Quote requests · last 60s on this runner · V2 "+data.usage.v2+" · V3 full quotes "+data.usage.v3);drawLab(data?.lab);prepareTradeDay(data?.today);')
  .replace('<div data-view=Settings hidden>',()=>'<div data-view=Settings hidden>'+read('cloud/notifier.html')+read('cloud/audit.html'))
  .replace('>Stop entries<','>Stop equities<')
  .replace('let data,localQuote=null',()=> 'let data,localQuote=null\n'+read('cloud/dashboard-feed.js')+'\n')
@@ -30,6 +30,7 @@ function makeEngine(){const require=s=>s.includes('model')?ml:baseEngine;return 
 ${read('cloud/site.mjs').replace("connect-src 'self'","connect-src 'self' wss://pulsesuper-gpt.rajeshkagitala.workers.dev").replace('export default','const backend=')}
 ${read('cloud/communication.mjs')}
 ${read('cloud/dashboard-feed.mjs')}
+${read('cloud/trade-audit.mjs')}
 ${read('cloud/lab.mjs')}
 ${read('cloud/options.mjs')}
 ${read('cloud/stream-health.mjs').replace('export class StreamHealth','class StreamHealth')}

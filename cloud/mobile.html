@@ -142,7 +142,7 @@ button,select{font-weight:550;font-size:13px}
 <section class=ticker id=ticker></section>
 <p id=latency>Upstox V3 · Waiting for market data</p>
 <div data-view=Orchestrator>
-<section id=tracker><div class=row><h2>Execution tracker</h2><small id=uiBuild data-build="desk-22-options">v22</small><select id=bookFilter aria-label="Paper book" hidden><option value="">All books</option><option value=A>A · Control</option><option value=B>B · Adaptive</option><option value=C>C · Statistical</option><option value=D>D · Hybrid</option><option id=optionFilter value=O hidden>O · Index options</option></select></div><p class=mandate id=optionStatus>NSE shares &amp; ETFs</p><div class=tags id=filters></div><div class=neg role=status id=feedGap></div><div class=note id=scope></div><div id=positions class=tradeGrid role=region aria-label="Trades by instrument" tabindex=0>
+<section id=tracker><div class=row><h2>Execution tracker</h2><small id=uiBuild data-build="desk-23-audit">v23</small><select id=bookFilter aria-label="Paper book" hidden><option value="">All books</option><option value=A>A · Control</option><option value=B>B · Adaptive</option><option value=C>C · Statistical</option><option value=D>D · Hybrid</option><option id=optionFilter value=O hidden>O · Index &amp; stock options</option></select></div><p class=mandate id=optionStatus>NSE shares &amp; ETFs</p><details id=stockStatus hidden><summary>Stock option decisions</summary><p id=stockReasons></p></details><div class=tags id=filters></div><div class=neg role=status id=feedGap></div><div class=note id=scope></div><div id=positions class=tradeGrid role=region aria-label="Trades by instrument" tabindex=0>
 <table aria-label="Execution tracker"><thead><tr><th scope=col>Instrument</th><th scope=col>Entry</th><th scope=col>Stop loss</th><th scope=col>Target</th><th scope=col><span class=fullLabel>Current / exit</span><span class=shortLabel>Now/exit</span></th><th scope=col>Net ₹</th></tr></thead><tbody id=tradeRows></tbody></table></div></section>
 <div class=cols><section><div class=row><h2>Decision journal</h2><a id=journal href="/session" download="session.json" hidden>Equity session ↓</a></div><div id=decisions></div></section>
 <section><h2>Paper account</h2><p>Realised P&amp;L · today</p><div id=pnl class=amount>—</div><p id=summary>No session yet</p><div id=account></div></section></div></div>
@@ -169,7 +169,7 @@ function instrument(o){
  if(['CE','PE'].includes(opt.instrument_type)){
   const {instrument_type:right,asset_symbol:asset,strike_price:strike,expiry,instrument_key:key}=opt
   const exchange=key?.split('|')[0]
-  if((asset==='SENSEX'&&exchange!=='BSE_FO')||(['NIFTY','BANKNIFTY'].includes(asset)&&exchange!=='NSE_FO')||!['NSE_FO','BSE_FO'].includes(exchange)||!asset||!Number.isFinite(strike)||strike<=0||
+  if((asset==='SENSEX'&&exchange!=='BSE_FO')||(['NIFTY','BANKNIFTY',...names.slice(3,13)].includes(asset)&&exchange!=='NSE_FO')||!['NSE_FO','BSE_FO'].includes(exchange)||!asset||!Number.isFinite(strike)||strike<=0||
     !Number.isSafeInteger(expiry)||expiry<1e12||expiry>8e15||o.key&&o.key!==key)
    return {name:'Unresolved option',type:'Option',option:true,warning:'Check contract details'}
   const date=new Date(expiry).toLocaleDateString('en-GB',{timeZone:'Asia/Kolkata',dateStyle:'medium'})
@@ -301,7 +301,7 @@ function labOrders(today,now){
  for(const s of segments)for(const b of s.books){
   function add(o,st){
    const done=st==='Settled',armed=st==='Armed'
-   const i=o.contract?['NIFTY','BANKNIFTY','SENSEX'].indexOf(o.contract.asset_symbol):names.indexOf(o.key)
+   const i=o.contract?['NIFTY','BANKNIFTY','SENSEX',...names.slice(3,13)].indexOf(o.contract.asset_symbol):names.indexOf(o.key)
    list.push([{...o,i,book:b.id,name:o.name,entry:o.entry??o.trigger,mark:o.bid,
     initialQty:o.size,qty:o.qty??o.size,markTime:o.time,filledAt:o.t,
     exit:done?o.avg:null,exiting:done?o.reason:o.exit,expires:o.until,
@@ -382,7 +382,9 @@ function displayBoard(s,live){
  const challengers=labOrders(data.today,now)
  const ob=data.options
  $('optionFilter').hidden=!ob
- put('optionStatus',data.optionFault|| (ob?'A–D · NSE shares & ETFs | O · Index options · Settled net ₹'+fmt(ob.pnl)+' (estimated charges) · '+ob.reasons.join(' · '):'NSE shares & ETFs'))
+ $('stockStatus').hidden=!(ob?.reasons?.length>3)
+ put('stockReasons',ob?.reasons?.slice(3).join(' · ')||'')
+ put('optionStatus',data.optionFault|| (ob?'A–D · NSE shares & ETFs | O · Index & stock options · Settled net ₹'+fmt(ob.pnl)+' (estimated charges) · '+ob.reasons.slice(0,3).join(' · '):'NSE shares & ETFs'))
  $('bookFilter').hidden=!ob&&!data.lab?.segments?.length
  const bookId=$('bookFilter').hidden?'':$('bookFilter').value
  const combined=items.concat(challengers.filter(([o])=>matches(o.i))).filter(([o])=>!bookId||(o.book||'A')===bookId)

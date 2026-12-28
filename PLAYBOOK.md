@@ -55,6 +55,10 @@ These are twelve logical responsibilities and three supporting workflows. Use th
 
 Check [unattended operations](UNATTENDED.md), [Slack setup](SLACK.md) and [deployment configuration](wrangler.jsonc). Use encrypted secrets and restricted owner settings. Never expose the credential source value. The notifier handles delivery after approval. It cannot prove stream availability.
 
+## Daily trade audit
+
+Orchestrator → Daily trade audit → select IST date → Review day. Download the dated report from the authenticated desk. Keep reports private. The Worker reads A from sessions, B–D from lab_days and late closes from lab_carry, and O from index_books. The current lab ledger is archived on upgrade. Old aggregate history cannot establish individual fills. Check missing books, unresolved positions and partial proceeds separately. Compare settled trades by close day and book. Never sum independent accounts or include open marks in settled net. Review day refreshes a report loaded earlier. No automatic deletion is scheduled. Monitor free-tier storage capacity.
+
 ## Six layers and decision handoffs
 
 1. **Data integrity, roles 1–2.** Validate identity, exchange time, monotonicity, source, age, price and liquidity. Keep stale marks labelled. Do not let display-only snapshots influence signals, positions, outcomes or P&L.
@@ -75,10 +79,10 @@ Each book starts with ₹5,00,000 independently. The owner selected uncapped pap
 | A · control | Legacy quality ranking, up to two open positions | Check original stop distance R, protection near +1R and +1.5R and native costs. |
 | B · adaptive | Rule ranking, up to four | Check adverse regime, conservative net edge, time decay and weak assessments. B closed outcomes supply lab training. |
 | C · statistical | Up to four, abstains until review gate passes | Check model version and probability floor 0.50. |
-| O · index momentum | One per index. Separate ₹5 lakh ledger, no training or contribution to A. | Inspect options.checks in the session export and the exact contract key. Require fresh V3 stream or opted-in V3 sampling. |
+| O · option momentum | One per underlying. Separate ₹5 lakh ledger, no training or contribution to A. | Inspect options.checks in the session export and the exact contract key. Require fresh V3 stream or opted-in V3 sampling. |
 | D · hybrid | Up to four, rules fallback then blended ranking | Identify fallback explicitly. Check probability floor 0.55 when ready. |
 
-Book O uses six consecutive completed minute closes. Aligned 1/3/5-minute returns select CE for rising and PE for falling. Select nearest listed strike at the last close, earliest eligible expiry. Absolute five-minute moves of 0.05%, 0.10% and 0.20% request 1, 2 and 3 lots respectively. Stronger proposals in the same frame go first. Check the following ask within five seconds, whole lots, freeze quantity, cash, estimated costs, caps and net reward at least equal to risk. Initial premium stop is 10% down, target 20% up, trailing 6% below peak after a 10% rise. Fees and thresholds are research assumptions. Expired residuals require reconciliation and block entry. No post-expiry fills.
+Book O accepts current-month NSE_FO contracts on the ten tracked stocks only when the broker confirms the NSE_EQ underlying key, EQUITY type and contract identity. ETFs remain cash only. Book O uses six consecutive completed minute closes. Aligned 1/3/5-minute returns select CE for rising and PE for falling. Select nearest listed strike at the last close, earliest eligible expiry. Absolute five-minute moves of 0.05%, 0.10% and 0.20% request 1, 2 and 3 lots respectively. Stronger proposals in the same frame go first. Check the following ask within five seconds, whole lots, freeze quantity, cash, estimated costs, caps and net reward at least equal to risk. Initial premium stop is 10% down, target 20% up, trailing 6% below peak after a 10% rise. Fees and thresholds are research assumptions. Expired residuals require reconciliation and block entry. No post-expiry fills.
 
 The lab tests protection after 70% of the planned move with positive estimated net. It uses a cost floor and volatility allowance. This is a policy under evaluation. The lab's size and rank rules are heuristics. Global portfolio optimisation, individually verified broker fees and proven profit improvement remain open.
 

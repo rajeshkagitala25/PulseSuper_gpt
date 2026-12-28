@@ -39,3 +39,44 @@ function drawLab(lab){
   for(const h of s.history)child(card,'div',h.date+' · '+h.books.map(b=>b.id+' '+money(b.net)).join(' / '))
  }
 }
+
+let lastAuditDay,reportRequest=0
+function prepareTradeDay(today){
+ if(!$('tradeDay')||!/^\d{4}-\d\d-\d\d$/.test(today)||lastAuditDay===today)return
+ lastAuditDay=today
+ const input=$('tradeDay')
+ input.max=input.value=today
+ $('loadTrades').onclick=reviewTrades
+ input.onchange=reviewTrades
+ reviewTrades()
+}
+async function reviewTrades(){
+ const display=x=>'₹'+fmt(x)
+ const date=$('tradeDay').value,request=++reportRequest
+ const file=$('tradeFile'),root=$('tradeReport')
+ file.hidden=true
+ root.textContent='Reading saved trades…'
+ try{
+  const url='/trade-audit?day='+encodeURIComponent(date)
+  const response=await fetch(url,{cache:'no-store'})
+  if(!response.ok)throw Error()
+  const r=await response.json()
+  if(request!==reportRequest)return
+  if(!Array.isArray(r.books)||r.day!==date)throw Error()
+  root.replaceChildren()
+  if(!r.books.length){root.textContent='No detailed records for this day.';return}
+  file.href=url;file.download='PulseSuper-'+date+'.json';file.hidden=false
+  for(const b of r.books){
+   const card=child(root,'details','')
+   const head=child(card,'summary','Book '+b.id+' · '+b.settled+' settled · '+b.wins+' won · '+b.losses+' lost · '+b.open.length+' open · ')
+   child(head,'strong',display(b.net),b.net>0?'pos':b.net<0?'neg':'')
+   if(b.best?.net>0)child(card,'p','Best · '+b.best.name+' '+display(b.best.net))
+   if(b.worst?.net<0)child(card,'p','Largest loss · '+b.worst.name+' '+display(b.worst.net))
+   for(const o of [...b.open,...b.trades]){
+    const n=child(card,'p',o.name+' · '+(o.initialQty??o.size??o.qty)+' units · '+fmt(o.entry)+' → '+(o.closed?fmt(o.avg??o.exit):'open'))
+    if(o.closed)child(n,'strong',' · '+display(o.net),o.net>0?'pos':o.net<0?'neg':'')
+   }
+  }
+  if(r.missing.length)child(root,'small','Detailed records unavailable for '+r.missing.join(', '))
+ }catch{if(request===reportRequest)root.textContent='Unable to read trade records. Check the date and sign-in.'}
+}

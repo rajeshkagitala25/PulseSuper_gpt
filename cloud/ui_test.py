@@ -16,6 +16,7 @@ with sync_playwright() as p:
      assert r.request.post_data_json==dict(action='save',id='client',secret='test-secret',user='test-user')
      state['notifier']=dict(configured=True,pending=True,message='Approve in Upstox')
      r.fulfill(json=state['notifier'])
+    elif '/trade-audit?' in r.request.url:r.fulfill(json={'day':state['today'],'books':[dict(id='A',settled=1,wins=1,losses=0,net=45,open=[],trades=[dict(name='ITC',entry=100,exit=105,closed=1,net=45,initialQty=10)])],'missing':['C']})
     elif '/audit?' in r.request.url:r.fulfill(json={'alerts':False,'commands':False,'rows':[{'delivery':'local','summary':'Equity · Closed'}]})
     elif r.request.url.endswith('/control'):
      change=r.request.post_data_json
@@ -111,7 +112,11 @@ with sync_playwright() as p:
     t.reload();t.locator('#channels button').nth(3).wait_for()
     assert t.locator('[data-view=Orchestrator] > section').first.get_attribute('class')=='hero'
     assert t.locator('.hero').bounding_box()['y']<t.locator('#ticker').bounding_box()['y']<t.locator('#tracker').bounding_box()['y']
-    assert t.locator('#uiBuild').inner_text()=='v22'
+    assert t.locator('#uiBuild').inner_text()=='v23'
+    t.locator('#tradeReport summary').first.wait_for()
+    assert '1 settled' in t.locator('#tradeReport').inner_text()
+    t.locator('#tradeReport summary').first.click()
+    assert 'ITC' in t.locator('#tradeReport').inner_text()
     assert t.evaluate('document.documentElement.scrollWidth')<=w
     assert t.locator('#channels button').count()==4
     assert not t.get_by_role('button',name='MCX',exact=True).count()
@@ -147,7 +152,7 @@ with sync_playwright() as p:
     t.evaluate('void refresh()')
     t.wait_for_url('**/?ui=desk-next')
     t.locator('#updatePage').wait_for()
-    state['build']='desk-22-options'
+    state['build']='desk-23-audit'
     t.evaluate('refresh()')
     assert t.locator('#updatePage').is_hidden()
    assert not errors,errors

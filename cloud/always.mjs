@@ -336,6 +336,12 @@ export class PaperDesk{
    const row=this.ctx.storage.sql.exec('SELECT delivery FROM audit WHERE id=?',id).toArray()[0]
    return reply({message:'Test '+(row?.delivery||'unavailable')+' · One per minute. Search Test to check delivery.'})
   }
+  if(path==='/trade-audit'&&req.method==='GET'){
+   const date=new URL(req.url).searchParams.get('day')??day(Date.now())
+   const t=Date.parse(date+'T00:00:00+05:30')
+   if(!Number.isFinite(t)||day(t)!==date||date>day(Date.now()))return reply({error:'Invalid day'},400)
+   return reply(auditTrades(this,date))
+  }
   if(path==='/audit'&&req.method==='GET')return auditPage(this,new URL(req.url),req)
   if(path==='/wake'){
    if(new URL(req.url).searchParams.has('preflight')){await requestApproval(this,true);await this.morningCheck()}
@@ -382,6 +388,7 @@ export class PaperDesk{
   if(path==='/session'&&result.ok&&this.options){
    const record=await result.json()
    if(record){
+    record.tradeAudit=auditTrades(this,record.day)
     const saved=this.ctx.storage.sql.exec('SELECT payload FROM index_books WHERE date=?',record.day).toArray()[0]
     if(record.day===this.options.b.date)record.options=this.options.view(Date.now(),true)
     else if(saved)record.options=JSON.parse(saved.payload)
@@ -418,6 +425,7 @@ export class PaperDesk{
    meter.record(ticks)
    engine.blocked=Date.now()-ok>25000
    const reviews=new Map()
+   const sequence=book.sequence
    engine.frame(ticks,e=>{
     if(e.reviewSignal)reviews.set(e.i,e.reviewSignal)
 
@@ -427,6 +435,10 @@ export class PaperDesk{
     })
     observe(state,e,model)
    })
+   // Keep the control book durable between routine bar checkpoints.
+   if(sequence!==book.sequence&&book.events.some(e=>e.seq>sequence&&['Opened','Partial exit','Closed'].includes(e.action))){
+    this.ctx.storage.sql.exec("UPDATE sessions SET snapshot=json_set(snapshot,'$.book',json(?)) WHERE day=?",JSON.stringify(book),date)
+   }
    const now=Date.now()
    const rows=ticks.filter(([i,p,t,bid,ask,v,aq,bq])=>i>=3&&positive(p)&&positive(bid)&&positive(bq)&&!(ask>0&&ask<bid)&&Math.abs(now-t)<=5000)
     .map(([i,p,t,bid,ask,volume,askQty,bidQty])=>({key:names[i],name:names[i],t,bid,ask,bidQty,askQty,mult:1,

@@ -130,15 +130,19 @@ export class DecisionLab{
  constructor(sql){
   this.sql=sql
   this.states={}
+  sql.exec('CREATE TABLE IF NOT EXISTS lab_days (date TEXT PRIMARY KEY,payload TEXT)')
+  sql.exec('CREATE TABLE IF NOT EXISTS lab_carry (settled TEXT,ref TEXT PRIMARY KEY,payload TEXT)')
   sql.exec('CREATE TABLE IF NOT EXISTS paper_lab (id TEXT PRIMARY KEY, payload TEXT)')
   for(const {id,payload} of sql.exec('SELECT id,payload FROM paper_lab').toArray()){
    if(id!=='Equity')continue
    const s=this.states[id]=JSON.parse(payload)
    for(const b of s.books)b.queue=[]
+   persistLabDay(sql,s)
   }
  }
  save(s,now){
   s.saved=now
+  persistLabDay(this.sql,s)
   this.sql.exec('INSERT OR REPLACE INTO paper_lab VALUES (?,?)',s.segment,JSON.stringify(s))
  }
  start(segment,now){
@@ -225,6 +229,7 @@ export class DecisionLab{
     const o=b.open.find(x=>x.key===q.key)
     if(!o?.exit||q.t!==o.time||o.exit==='Session close'&&!late&&labMinute(q.t)<close)continue
     const n=Math.min(o.qty,Math.floor(q.bidQty))
+    ;(o.fills??=[]).push({t:q.t,qty:n,price:q.bid})
     o.sold+=n*q.bid*o.mult;o.qty-=n;changed=true
     event(b,q.t,q.key,o.qty?'Partial':'Close',o.exit,{n,bid:q.bid})
     if(o.qty)continue
@@ -236,7 +241,8 @@ export class DecisionLab{
     b.cool[q.key]=q.t+180000
     b.log.push({contract:o.contract,key:o.key,name:o.name,created:o.created,trigger:o.trigger,mult:o.mult,stop:o.stop,
      initialStop:o.initialStop,target:o.target,rank:o.rank,strategy:o.strategy,t:o.t,closed:q.t,reason:o.exit,size:o.size,entry:o.entry,
-     avg:o.sold/o.size/o.mult,fees,net,late})
+     avg:o.sold/o.size/o.mult,fees,net,late,fills:o.fills})
+    if(day(q.t)!==s.date)this.sql.exec('INSERT OR REPLACE INTO lab_carry VALUES(?,?,?)',day(q.t),[b.id,o.key,o.t].join('/'),JSON.stringify({id:b.id,trade:b.log.at(-1)}))
     if(b.id==='B')recordOutcome(s,o,q.t,net)
     limit()
    }

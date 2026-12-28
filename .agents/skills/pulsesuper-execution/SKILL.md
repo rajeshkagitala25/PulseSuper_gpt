@@ -19,6 +19,6 @@ Investigate paper fills, slippage, partial exits, duplicate events and restart r
 
 ## Acceptance check
 
-Verify O uses a later contract ask, never spot. Replay a partial bid through restart and prevent expired-key reuse.
+Verify O uses a later contract ask, never spot. Replay a partial bid through restart and prevent expired-key reuse. Verify dated trade records retain partial exit quantities and prices after restart and rollover.
 
 Reject same-frame entries and stale replay. A gap through a stop uses executable price. A partial exit followed by restart must preserve exactly the unsold balance. Cite the test or observed event and distinguish missing evidence from a pass.

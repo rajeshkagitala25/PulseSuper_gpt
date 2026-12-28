@@ -133,7 +133,7 @@ test('Authenticated dashboard matches advertised version even with an older desk
  assert.equal(page.headers.get('x-pulsesuper-build'),build)
  assert.match(page.headers.get('content-security-policy'),/frame-ancestors 'none'/)
  const body=await page.text()
- assert.ok(body.includes('id=uiBuild data-build="'+build+'">v22'))
+ assert.ok(body.includes('id=uiBuild data-build="'+build+'">v23'))
  assert.doesNotMatch(body,/MCX|NATURALGAS|CRUDEOIL/i)
  env.DESK={idFromName:()=>1,get:()=>({fetch:()=>Response.json({build:'old'})})}
  const state=await entry.fetch(new Request('https://desk.test/state',{headers:{authorization}}),env)
@@ -451,4 +451,46 @@ for(const success of [true,false])test('FEED-001: fresh native WSS after two HTT
   now+=61000;await d.wake()
   assert.equal(auth,3);assert.equal(urls.length,1)
  }
+})
+
+test('private daily audit survives lab rollover, includes old control and options, excludes open marks',async t=>{
+ const ctx=context(),start=Date.UTC(2026,11,28,5)
+ t.mock.method(Date,'now',()=>start+86400000)
+ const d=new PaperDesk(ctx,{}),date='2026-12-28'
+ const trade={key:'ITC',entry:300,t:start,closed:start+5000,avg:301,size:10,net:7}
+ const a={open:[],log:[{...trade,net:-12}],pnl:-12}
+ ctx.storage.sql.exec('INSERT INTO sessions VALUES(?,?,?,?,?)',date,start,JSON.stringify({book:a}),'[]','[]')
+ const s=d.lab.start('Equity',start)
+ s.books[0].log.push(trade)
+ d.lab.save(s,start+10000)
+ d.lab.start('Equity',start+86400000)
+ const option={...trade,contract:{asset_symbol:'NIFTY',expiry:start+86400000,strike_price:25000,instrument_type:'CE'}}
+ ctx.storage.sql.exec('INSERT INTO index_books VALUES(?,?)',date,JSON.stringify({date,trades:[option],open:[{...option,closed:null,net:1000}]}))
+ const restart=new PaperDesk(ctx,{})
+ const req=day=>restart.fetch(new Request('https://desk.test/trade-audit?day='+day))
+ const report=await (await req(date)).json()
+ assert.deepEqual(report.books.map(x=>[x.id,x.net]),[['A',-12],['B',7],['C',0],['D',0],['O',7]])
+ assert.equal(report.books.at(-1).open.length,1)
+ assert.match(report.books.at(-1).best.name,/25000 CE/)
+ assert.equal((await req('2026-02-31')).status,400)
+ assert.deepEqual((await (await req('2026-12-01')).json()).books,[])
+ const journal=await (await restart.fetch(new Request('https://desk.test/session?day='+date))).json()
+ assert.deepEqual(journal.tradeAudit,report)
+})
+
+test('control partial and final executions survive before scheduled bar sync',async t=>{
+ let now=Date.UTC(2026,11,28,5)
+ t.mock.method(Date,'now',()=>now)
+ const ctx=context(),d=new PaperDesk(ctx,{})
+ await d.init('2026-12-28')
+ const book=d.engine.book
+ book.open.push({i:3,id:'x',t:now-1000,qty:10,initialQty:10,entry:100,initialStop:99,stop:99,target:102,mark:100,exiting:'Stop hit'})
+ const read=async()=> (await (await new PaperDesk(ctx,{}).fetch(new Request('https://desk.test/trade-audit'))).json()).books[0]
+ d.consumeTicks([[3,98,now,98,98.05,120,25,4]])
+ assert.equal((await read()).open[0].qty,6)
+ now+=100
+ d.consumeTicks([[3,97,now,97,97.05,126,25,6]])
+ const report=await read()
+ assert.equal(report.settled,1)
+ assert.deepEqual(report.trades[0].fills.map(f=>f.qty),[4,6])
 })

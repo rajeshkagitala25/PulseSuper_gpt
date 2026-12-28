@@ -127,6 +127,7 @@ class Book{
   const units=Math.min(o.qty,Math.floor(size))
   if(units<=0)return
   const net=(p-o.entry-(p+o.entry)*.0005)*units
+  ;(o.fills??=[]).push({t,qty:units,price:p})
   this.pnl+=net;o.net=(o.net||0)+net;o.proceeds=(o.proceeds||0)+units*p
   o.initialQty??=o.qty;o.qty-=units
   if(o.qty>0)this.record(o,t,'Partial exit',o.qty+' remaining')
