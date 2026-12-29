@@ -26,16 +26,27 @@ function optionCost(c,buy,sell){
 }
 export function indexPlan(c,q,move,free,capped){
  const ask=q.ask,tick=c.tick_size/100
- const stop=paise(Math.floor(ask*.9/tick)*tick),target=paise(Math.ceil(ask*1.2/tick)*tick)
- if(!positive(ask)||!Number.isSafeInteger(q.askQty)||!positive(stop)||ask-q.bid>ask*.001)return null
- const desired=Math.abs(move)>=.002?3:Math.abs(move)>=.001?2:1
- for(let lots=Math.min(desired,Math.floor(Math.min(q.askQty,c.freeze_quantity)/c.lot_size));lots>0;lots--){
+ if(!positive(ask)||!positive(q.bid)||q.bid>ask||!Number.isSafeInteger(q.askQty)||
+    !positive(tick)||ask-q.bid>ask*.001||!Number.isFinite(move)||Math.abs(move)<.0005||!positive(free))return null
+ // Wider initial protection on the premium itself. Skip a contract if noise
+ // would require more than a quarter of the premium in downside room.
+ const room=Math.max(ask*.15,6*tick,3*(q.noise||0))
+ const stop=paise(Math.floor((ask-room)/tick+1e-8)*tick)
+ if(!positive(stop)||ask-stop>ask*.25+1e-8)return null
+ const target=paise(Math.ceil((ask+2*(ask-stop))/tick-1e-8)*tick)
+ const desired=Math.abs(move)>=.002?5:Math.abs(move)>=.001?3:2
+ const depthLots=Math.floor(q.askQty/c.lot_size),freezeLots=Math.floor(c.freeze_quantity/c.lot_size)
+ const first=Math.min(desired,depthLots,freezeLots)
+ let limit=first===desired?'Momentum':first===depthLots?'Ask depth':'Freeze quantity'
+ for(let lots=first;lots>0;lots--){
   const size=lots*c.lot_size,buy=size*ask
   const risk=paise(buy-stop*size+optionCost(c,buy,stop*size))
   const edge=paise(target*size-buy-optionCost(c,buy,target*size))
   const reserve=buy+optionCost(c,buy,target*size)
-  if(reserve<=free&&(!capped||risk<=500)&&edge>=risk)
-   return {size,stop,target,risk,edge,reserve,momentum:move,desired}
+  if(reserve>free){limit='Available funds';continue}
+  if(capped&&risk>500){limit='Risk limit';continue}
+  if(edge<risk){limit='Net reward';continue}
+  return {size,stop,target,risk,edge,reserve,momentum:move,desired,lots,limit,freeAtFill:paise(free),depthLots,stopPct:paise(100*(ask-stop)/ask)}
  }
  return null
 }
@@ -51,6 +62,7 @@ export class OptionDesk{
  reset(){
   this.feeds=indexAssets.map(()=>({bars:[],retry:0}))
   this.seen=new Map()
+  this.premiums=new Map()
  }
  save(){
   const b=this.b
@@ -131,8 +143,12 @@ export class OptionDesk{
   for(const [key,p,t,bid,ask,volume,askQty,bidQty] of depth){
    if(!Number.isSafeInteger(t)||t>now||now-t>5000||t<=(this.seen.get(key)||0)||
      ![p,bid,volume].every(positive)||positive(ask)&&bid>ask||!Number.isSafeInteger(bidQty)||bidQty<1)continue
+   const prior=this.premiums.get(key)
+   const moves=prior&&t-prior.t<=5000&&prior.source===source?[...prior.moves.slice(-19),Math.abs(bid-prior.bid)]:[]
+   this.premiums.set(key,{t,bid,source,moves})
+   const noise=moves.length>=3?moves.reduce((s,x)=>s+x,0)/moves.length:0
    this.seen.set(key,t)
-   quotes.set(key,{t,bid,ask,bidQty,askQty})
+   quotes.set(key,{t,bid,ask,bidQty,askQty,noise})
   }
   let dirty=false
   for(const o of [...b.open]){
@@ -141,8 +157,10 @@ export class OptionDesk{
    o.time=q.t;o.bid=q.bid
    if(q.bid>o.peak){
     o.peak=q.bid
-    if(o.peak>=o.entry*1.1){
-     o.stop=paise(Math.max(o.stop,Math.floor(o.peak*.94*100/c.tick_size)*c.tick_size/100))
+    const distance=o.entry-o.initialStop
+    if(distance>0&&o.peak>=o.entry+distance){
+     const buffer=Math.min(distance*.95,Math.max(distance*.8,3*q.noise))
+     o.stop=paise(Math.max(o.stop,Math.floor((o.peak-buffer)*100/c.tick_size)*c.tick_size/100))
      dirty=true
     }
    }
@@ -178,7 +196,7 @@ export class OptionDesk{
    }
    if(pending&&pending.source!==source){cancel('Feed changed');continue}
    const plan=indexPlan(c,q,f.move,500000+b.pnl-b.open.reduce((n,o)=>n+o.reserve,0),d.capped)
-   if(!plan){cancel('Depth, spread, cost or capital limit');continue}
+   if(!plan){cancel('Depth, spread, volatility, cost or capital limit');continue}
    if(!pending){
     b.queue.push({...plan,source,key,index:i,contract:c,created:q.t,until:q.t+5000,trigger:q.ask,bid:q.bid,strategy:i<3?'Index momentum':'Stock momentum'})
     f.reason='Armed · waiting for next ask'

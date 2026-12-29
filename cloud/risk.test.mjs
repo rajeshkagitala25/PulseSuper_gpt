@@ -11,7 +11,7 @@ function prepared(){
   const stamp=t+30*60000+ms
   return engine([i,ask,stamp,bid,ask,3000,size,size],stamp)
  }
- for(let k=0;k<=30;k++)for(const i of [0,3,4,5,6,7,8,9,10,11,12,13]){
+ for(let k=0;k<=30;k++)for(const i of [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]){
   const p=100+k*.05
   engine([i,p,t+k*60000,p-.01,p,k*100,20,20],t+k*60000)
  }
@@ -19,7 +19,7 @@ function prepared(){
 }
 test('simultaneous signals rank before execution, later tick required and duplicate rejected',()=>{
  const {frame,book}=prepared()
- assert.ok(book.queue.length>=3);assert.equal(book.count,0)
+ assert.deepEqual(book.queue.map(o=>o.i).sort(),[13,14,15]);assert.equal(book.count,0)
  const [a,b,c]=book.queue
  assert.equal(frame(a.i,0),undefined)
  frame(c.i,200);assert.equal(book.count,0)
@@ -95,4 +95,12 @@ test('frame checks held positions first, preserves shared limits, rejects missin
  engine.book.tick(3,100,t-1,{eligible:true,entry:100,stop:98,target:103,askSize:4})
  engine.frame([[0,200,t],[4,100,t,99,undefined,100,0,4],[3,102,t,102,103,100,1,4]],e=>seen.push(e.i),t)
  assert.deepEqual(seen,[3,0]);assert.equal(engine.book.open.length,1)
+})
+test('control discards direct pending share buys and retains stock evidence',()=>{
+ const {engine,book,frame}=prepared()
+ assert.equal(engine.bars.get(3).signal.reason,'Stock options only')
+ book.queue.unshift({...book.queue[0],i:3})
+ frame(3,100)
+ assert.equal(book.open.length,0)
+ assert.ok(book.queue.every(o=>o.i>=13))
 })

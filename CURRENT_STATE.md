@@ -2,8 +2,8 @@
 
 Default workflow is [PS-LEAN](AGENTS.md).
 
-- **Runtime** — v23 targets `desk-23-audit`. v22 verified before release. Check the public build header separately.
-- **Scope** — A–D paper trade NSE shares and ETFs. Worker book O independently paper trades listed NIFTY, BANKNIFTY, SENSEX and eligible NSE watchlist stock options. Daily trade audit reads five separate books from private storage. B–D detail begins at the last retained session at upgrade. Verify broker metadata and first contract depth in session. No live option fill verified. MCX is retired and its historical records remain dormant.
+- **Runtime** — v24 targets `desk-24-options`. v23 verified before release. Check the public build header separately.
+- **Scope** — A–D open ETFs only and still manage legacy shares. Stock and index entries go through O, with 2/3/5 requested lots and wider premium stops. The 29 December private journal was unavailable for calibration. Worker book O independently paper trades listed NIFTY, BANKNIFTY, SENSEX and eligible NSE watchlist stock options. Daily trade audit reads five separate books from private storage. B–D detail begins at the last retained session at upgrade. Verify broker metadata and first contract depth in session. No live option fill verified. MCX is retired and its historical records remain dormant.
 - **Feed** — V3 WebSocket, then shared V3 full quotes, then V2 display snapshots only on V3 quote failure. Token delivery still requires V2 profile identity validation.
 - **Open incident** — A user-provided off-hours check passed via Signed upgrade. In-session continuity remains unverified. See [FEED-001](KNOWN_ISSUES.md#feed-001).
 - **Next diagnostic** — Check Settings during trading for fresh ticks, two-sided equity depth and 60 continuous minutes. A reconnect or gap over five seconds resets the depth clock.

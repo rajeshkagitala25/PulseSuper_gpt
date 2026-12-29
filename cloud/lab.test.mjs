@@ -117,3 +117,16 @@ test('built dashboard compiles and renders both waiting and active comparison st
  assert.match(output.join(' '),/adaptive fallback/)
  assert.match(output.join(' '),/Stale/)
 })
+
+test('cash challengers reject stock arms and older queued buys while managing exits',()=>{
+ const l=make()
+ l.frame('Equity',[row(start,'a',signal)],{},start)
+ const books=l.states.Equity.books
+ for(const b of books)for(const p of b.queue)p.key='RELIANCE'
+ for(const t of [start+1,start+2])l.frame('Equity',[row(t,'RELIANCE',signal),row(t,'ITC',signal)],{},t)
+ for(const b of books)assert.equal(b.open.length+b.queue.length,0)
+ const legacy=make(),b=trade(legacy)
+ b.open[0].key='RELIANCE'
+ legacy.frame('Equity',[row(start+500,'RELIANCE',null,{bid:95,ask:95.05})],{},start+500)
+ assert.equal(b.log.length,1)
+})

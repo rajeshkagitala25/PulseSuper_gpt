@@ -193,6 +193,8 @@ export class DecisionLab{
     labMinute(q.t)<open||q.t<=(s.last[q.key]||0)||!positive(q.bid)||!(Math.floor(q.bidQty)>=1)||
     !Number.isFinite(q.bidQty)||positive(q.ask)&&q.ask<q.bid)continue
    seen.add(q.key)
+   // Keep legacy positions manageable. Shares supply evidence only.
+   if(names.slice(3,13).includes(q.key)||wire.keys.slice(3,13).includes(q.key))q.exitOnly=true
    q.segment=segment
    s.last[q.key]=q.t
    q.f=labSignal(q)

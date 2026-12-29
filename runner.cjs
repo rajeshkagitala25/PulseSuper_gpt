@@ -13,9 +13,9 @@ function evaluate(i,b,t,bid,ask){
  'Volume':relative===null?null:relative>=1,'Benchmark':benchmark,'Breadth':breadth===null?null:breadth>=.5,
  'Volatility':s.regime!=='Volatile','Spread':i<3?null:(ask-bid)/bid<=.001}
  const reasons=Object.keys(checks).filter(k=>checks[k]!==true)
- const eligible=i>=3&&!reasons.length
+ const eligible=i>=13&&!reasons.length
  const quality=Math.round(30*Math.max(0,s.efficiency)+20*(breadth||0)+20*Math.min((relative||0)/2,1)+15*Math.max(0,1-(ask-bid)/bid*1000||0)+15*Math.max(0,Math.min(1,s.slope*200)))
- return {...s,quality,checks,breadth,relative,eligible,reason:i<3?'Index reference only':eligible?'Candidate':reasons.join(', ')}
+ return {...s,quality,checks,breadth,relative,eligible,reason:i<3?'Index reference only':i<13?'Stock options only':eligible?'Candidate':reasons.join(', ')}
 }
 function consume([i,p,t,bid,ask,volume,askSize,bidSize],now=Date.now()){
  if(!Number.isInteger(i)||i<0||i>=names.length||!Number.isFinite(p)||p<=0||!Number.isSafeInteger(t)||Math.abs(now-t)>5000)return
@@ -60,6 +60,7 @@ function consume([i,p,t,bid,ask,volume,askSize,bidSize],now=Date.now()){
  }
  const locked=consume.blocked||daytime>=915||book.open.some(o=>o.carried)
  book.sweep(t,locked)
+ for(const pending of [...book.queue])if(pending.i<13)book.cancel(pending,t,'Options only')
  const intent=book.queue.find(o=>o.i===i)
  let order=null
  if(intent&&t>intent.created){

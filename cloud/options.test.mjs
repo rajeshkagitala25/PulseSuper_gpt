@@ -35,7 +35,7 @@ test('exact underlying, expiry, exchange, right, lot and freeze required',()=>{
 })
 test('momentum lot tiers obey depth, capital, spread and risk cap',()=>{
  const q={ask:100,bid:99.95,askQty:200}
- for(const [m,n] of [[.0006,50],[-.0015,100],[.003,150]])assert.equal(indexPlan(raw(),q,m,500000,false).size,n)
+ for(const [m,n] of [[.0006,100],[-.0015,150],[.003,200]])assert.equal(indexPlan(raw(),q,m,500000,false).size,n)
  assert.equal(indexPlan(raw(),{...q,askQty:99},.003,500000,false).size,50)
  assert.equal(indexPlan(raw(),q,.003,11000,false).size,100)
  assert.equal(indexPlan(raw(),{...q,bid:98},.003,500000,false),null)
@@ -124,6 +124,33 @@ test('stock universe excludes ETFs and conflicting venue or month, fills NSE PE 
  for(const t of [at+360001,at+360100])run(t,[[stock.instrument_key,100,t,100,100.05,700,100,100]])
  const p=o.b.open[0]
  assert.equal(p.contract.instrument_type,'PE')
- assert.equal(p.size,75)
+ assert.equal(p.size,100)
  assert.equal(p.key,stock.instrument_key)
+})
+
+test('premium risk widens with noise, size respects quoted units, freeze and cash',()=>{
+ const c=raw(),q={ask:100,bid:99.95,askQty:600}
+ const plan=(overrides={},free=500000)=>indexPlan(c,{...q,...overrides},.003,free,false)
+ assert.deepEqual([plan().lots,plan().stop,plan().target],[5,85,130])
+ assert.equal(plan({noise:7}).stop,79)
+ assert.equal(plan({noise:9}),null)
+ assert.equal(plan({},5000),null)
+ assert.equal(plan({},5100).lots,1)
+ assert.equal(plan({},5100).limit,'Available funds')
+ assert.equal(plan({askQty:149}).lots,2)
+ assert.equal(indexPlan({...c,freeze_quantity:105},q,.003,500000,false).lots,2)
+ assert.equal(indexPlan(c,q,.0002,500000,false),null)
+})
+test('trailing waits for one initial risk distance and never loosens',()=>{
+ const {o,run}=warm()
+ for(const t of [at,at+10])run(t,[quote(t)])
+ const p=o.b.open[0]
+ run(at+20,[quote(at+20,0,111)])
+ assert.equal(p.stop,p.initialStop)
+ run(at+30,[quote(at+30,0,117)])
+ const raised=p.stop
+ assert.ok(raised>p.entry&&raised<110)
+ run(at+40,[quote(at+40,0,113)])
+ assert.equal(p.stop,raised)
+ assert.equal(o.b.open.length,1)
 })

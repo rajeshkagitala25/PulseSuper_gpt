@@ -112,7 +112,7 @@ with sync_playwright() as p:
     t.reload();t.locator('#channels button').nth(3).wait_for()
     assert t.locator('[data-view=Orchestrator] > section').first.get_attribute('class')=='hero'
     assert t.locator('.hero').bounding_box()['y']<t.locator('#ticker').bounding_box()['y']<t.locator('#tracker').bounding_box()['y']
-    assert t.locator('#uiBuild').inner_text()=='v23'
+    assert t.locator('#uiBuild').inner_text()=='v24'
     t.locator('#tradeReport summary').first.wait_for()
     assert '1 settled' in t.locator('#tradeReport').inner_text()
     t.locator('#tradeReport summary').first.click()
@@ -138,9 +138,11 @@ with sync_playwright() as p:
     txt=t.locator('#positions .tradeButton').first.inner_text()
     assert 'NIFTY 27000 PE' in txt and 'Put' in txt and '29 Dec 2026' in txt,txt
     assert t.evaluate('x=>instrument(x).type',dict(opt,instrument_type='CE',instrument_key='NSE_FO|test'))=='Call'
-    state['options']=dict(id='O',date=state['today'],open=[],queue=[],pnl=0,reasons=['NIFTY waiting'],trades=[dict(option,contract=dict(opt,lot_size=50),size=150)])
+    state['options']=dict(id='O',date=state['today'],open=[],queue=[],pnl=0,reasons=['NIFTY waiting'],trades=[dict(option,contract=dict(opt,lot_size=50),size=150,desired=5,limit='Ask depth',stopPct=15)])
     t.reload();t.locator('#bookFilter').select_option('O')
     assert 'NSE · 3 lots × 50 = 150 units' in t.locator('#positions .tradeButton').first.inner_text()
+    t.locator('#positions .tradeButton').first.click()
+    assert 'Initial stop distance 15%' in t.locator('#positions').inner_text() and 'Ask depth' in t.locator('#positions').inner_text()
     state.pop('options')
     state.pop('lab')
     assert t.evaluate('document.documentElement.scrollWidth')<=w
@@ -152,7 +154,7 @@ with sync_playwright() as p:
     t.evaluate('void refresh()')
     t.wait_for_url('**/?ui=desk-next')
     t.locator('#updatePage').wait_for()
-    state['build']='desk-23-audit'
+    state['build']='desk-24-options'
     t.evaluate('refresh()')
     assert t.locator('#updatePage').is_hidden()
    assert not errors,errors
