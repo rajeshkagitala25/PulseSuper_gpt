@@ -94,6 +94,8 @@ with sync_playwright() as p:
    assert first.get_attribute('aria-expanded')=='false'
    t.locator('#positions .order td').first.click()
    assert first.get_attribute('aria-expanded')=='true'
+   assert '₹500.00' in t.locator('#positions .orderFacts').first.inner_text()
+   assert not t.locator('#positions details').first.evaluate('el=>el.open')
    assert 'Decision & fills' in t.locator('#positions').inner_text()
    assert t.locator('#positions .order .pos').first.inner_text()=='+4.50'
    t.evaluate('refresh()')
@@ -103,7 +105,20 @@ with sync_playwright() as p:
    fold.click();assert first.is_visible()
    first.focus();first.press('Enter')
    assert first.get_attribute('aria-expanded')=='false'
+   state['snapshot']['book']['queue']=[dict(i=5,created=ts,expires=ts+120000,entry=95,target=100,stop=91)]
+   o.update(t=ts-5000,initialQty=10,stop=100.5,fills=[dict(t=ts,qty=5,price=101)])
+   t.evaluate('refresh()')
+   assert t.locator('#positions .order').first.locator('td').last.inner_text()=='—'
+   first.click()
+   assert 'Trigger' in t.locator('#positions .orderFacts').first.inner_text()
+   assert '₹950' not in t.locator('#positions .orderFacts').first.inner_text()
+   first.click()
+   state['snapshot']['book']['queue']=[]
    t.get_by_role('button',name='Open',exact=True).click()
+   first.click()
+   partial=t.locator('#positions .tradePanel').first.inner_text()
+   assert '₹1,000.00' in partial and '₹100.50' in partial and 'Partial exit' in partial,partial
+   first.click()
    assert t.locator('#positions .order').count()==2
    assert t.evaluate('document.documentElement.scrollWidth')<=w
    if kind.startswith('standalone'):
@@ -112,11 +127,13 @@ with sync_playwright() as p:
     t.reload();t.locator('#channels button').nth(3).wait_for()
     assert t.locator('[data-view=Orchestrator] > section').first.get_attribute('class')=='hero'
     assert t.locator('.hero').bounding_box()['y']<t.locator('#ticker').bounding_box()['y']<t.locator('#tracker').bounding_box()['y']
-    assert t.locator('#uiBuild').inner_text()=='v24'
+    assert t.locator('#uiBuild').inner_text()=='v25'
     t.locator('#tradeReport summary').first.wait_for()
     assert '1 settled' in t.locator('#tradeReport').inner_text()
     t.locator('#tradeReport summary').first.click()
     assert 'ITC' in t.locator('#tradeReport').inner_text()
+    t.locator('#tradeReport details details summary').first.click()
+    assert '₹1,000.00' in t.locator('#tradeReport .orderFacts').inner_text()
     assert t.evaluate('document.documentElement.scrollWidth')<=w
     assert t.locator('#channels button').count()==4
     assert not t.get_by_role('button',name='MCX',exact=True).count()
@@ -138,10 +155,14 @@ with sync_playwright() as p:
     txt=t.locator('#positions .tradeButton').first.inner_text()
     assert 'NIFTY 27000 PE' in txt and 'Put' in txt and '29 Dec 2026' in txt,txt
     assert t.evaluate('x=>instrument(x).type',dict(opt,instrument_type='CE',instrument_key='NSE_FO|test'))=='Call'
+    assert t.evaluate('x=>instrument(x).warning',dict(opt,strike_price=None))=='Check contract details'
     state['options']=dict(id='O',date=state['today'],open=[],queue=[],pnl=0,reasons=['NIFTY waiting'],trades=[dict(option,contract=dict(opt,lot_size=50),size=150,desired=5,limit='Ask depth',stopPct=15)])
     t.reload();t.locator('#bookFilter').select_option('O')
     assert 'NSE · 3 lots × 50 = 150 units' in t.locator('#positions .tradeButton').first.inner_text()
     t.locator('#positions .tradeButton').first.click()
+    facts=t.locator('#positions .orderFacts').first.inner_text()
+    assert '₹15,150.00' in facts and 'Lot size' in facts and 'End · IST' in facts,facts
+    t.locator('#positions details summary').first.click()
     assert 'Initial stop distance 15%' in t.locator('#positions').inner_text() and 'Ask depth' in t.locator('#positions').inner_text()
     state.pop('options')
     state.pop('lab')
@@ -154,7 +175,7 @@ with sync_playwright() as p:
     t.evaluate('void refresh()')
     t.wait_for_url('**/?ui=desk-next')
     t.locator('#updatePage').wait_for()
-    state['build']='desk-24-options'
+    state['build']='desk-25-ledger'
     t.evaluate('refresh()')
     assert t.locator('#updatePage').is_hidden()
    assert not errors,errors

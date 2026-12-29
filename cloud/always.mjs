@@ -272,6 +272,7 @@ export class PaperDesk{
   ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS depth_mode (id INTEGER PRIMARY KEY,enabled INTEGER)')
   this.depthMode=depthEnabled(this)
   this.capped=ctx.storage.sql.exec("SELECT value FROM controls WHERE name='limits'").toArray()[0]?.value==='capped'
+  initOrderAudit(ctx.storage.sql)
   guarded(this,()=>auditInit(this))
   try{this.lab=new DecisionLab(ctx.storage.sql)}catch{this.labFault='Cannot restore paper challenger ledgers'}
   try{this.options=new OptionDesk(ctx.storage.sql);this.options.clock(Date.now())}
@@ -346,6 +347,7 @@ export class PaperDesk{
   if(path==='/wake'){
    if(new URL(req.url).searchParams.has('preflight')){await requestApproval(this,true);await this.morningCheck()}
    else await this.wake()
+   await flushOrderAudit(this)
    return reply({ok:true})
   }
   if(path==='/verify'){
@@ -436,8 +438,9 @@ export class PaperDesk{
     observe(state,e,model)
    })
    // Keep the control book durable between routine bar checkpoints.
-   if(sequence!==book.sequence&&book.events.some(e=>e.seq>sequence&&['Opened','Partial exit','Closed'].includes(e.action))){
+   if(sequence!==book.sequence&&book.events.some(e=>e.seq>sequence&&['Opened','Trailing','Partial exit','Closed'].includes(e.action))){
     this.ctx.storage.sql.exec("UPDATE sessions SET snapshot=json_set(snapshot,'$.book',json(?)) WHERE day=?",JSON.stringify(book),date)
+    queueOrders(this.ctx.storage.sql,'A',[...book.open,...book.log])
    }
    const now=Date.now()
    const rows=ticks.filter(([i,p,t,bid,ask,v,aq,bq])=>i>=3&&positive(p)&&positive(bid)&&positive(bq)&&!(ask>0&&ask<bid)&&Math.abs(now-t)<=5000)

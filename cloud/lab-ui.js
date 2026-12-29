@@ -64,7 +64,8 @@ async function reviewTrades(){
   if(request!==reportRequest)return
   if(!Array.isArray(r.books)||r.day!==date)throw Error()
   root.replaceChildren()
-  if(!r.books.length){root.textContent='No detailed records for this day.';return}
+  if(r.postgres)child(root,'small','PostgreSQL · '+r.postgres)
+  if(!r.books.length){child(root,'p','No detailed records for this day.');return}
   file.href=url;file.download='PulseSuper-'+date+'.json';file.hidden=false
   for(const b of r.books){
    const card=child(root,'details','')
@@ -73,7 +74,10 @@ async function reviewTrades(){
    if(b.best?.net>0)child(card,'p','Best · '+b.best.name+' '+display(b.best.net))
    if(b.worst?.net<0)child(card,'p','Largest loss · '+b.worst.name+' '+display(b.worst.net))
    for(const o of [...b.open,...b.trades]){
-    const n=child(card,'p',o.name+' · '+(o.initialQty??o.size??o.qty)+' units · '+fmt(o.entry)+' → '+(o.closed?fmt(o.avg??o.exit):'open'))
+    const order=child(card,'details','')
+    const n=child(order,'summary',o.name+' · '+(o.initialQty??o.size??o.qty)+' units · '+fmt(o.entry)+' → '+(o.closed?fmt(o.avg??o.exit):'open'))
+    orderFacts(order,o)
+    fillRows(order,o)
     if(o.closed)child(n,'strong',' · '+display(o.net),o.net>0?'pos':o.net<0?'neg':'')
    }
   }

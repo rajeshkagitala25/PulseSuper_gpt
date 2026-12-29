@@ -3,8 +3,9 @@
 function persistLabDay(sql,s){
  const books=s.books.map(b=>({id:b.id,open:b.open,trades:b.log}))
  sql.exec('INSERT OR REPLACE INTO lab_days VALUES(?,?)',s.date,JSON.stringify(books))
+ for(const b of books)queueOrders(sql,b.id,[...b.open,...b.trades])
 }
-function auditTrades(d,date){
+function auditTrades(d,date,raw=false){
  const sql=d.ctx.storage.sql
  const row=(query,...args)=>sql.exec(query,...args).toArray()[0]
  const a=d.date===date&&d.engine?d.engine.book:JSON.parse(row('SELECT snapshot FROM sessions WHERE day=?',date)?.snapshot||'null')?.book
@@ -13,13 +14,15 @@ function auditTrades(d,date){
  const books=[]
  const add=(id,open,done)=>{
   const trades=done.filter(o=>Number.isFinite(o.closed)&&day(o.closed)===date)
+  if(raw){books.push({id,open,trades});return}
   const best=trades.reduce((v,o)=>!v||o.net>v.net?o:v,null)
   const worst=trades.reduce((v,o)=>!v||o.net<v.net?o:v,null)
   const name=o=>o.contract?[o.contract.asset_symbol,o.contract.strike_price,o.contract.instrument_type,day(o.contract.expiry)].join(' '):o.name||o.key||names[o.i]||'Unresolved'
+  const details=o=>({...o,name:name(o),ledger:orderFields(o)})
   const highlight=o=>o&&({name:name(o),net:paise(o.net)})
   books.push({id,settled:trades.length,wins:trades.filter(o=>o.net>0).length,losses:trades.filter(o=>o.net<0).length,
    net:paise(trades.reduce((v,o)=>v+o.net,0)),best:highlight(best),worst:highlight(worst),
-   open:open.map(o=>({...o,name:name(o)})),trades:trades.map(o=>({...o,name:name(o)}))})
+   open:open.map(details),trades:trades.map(details)})
  }
  if(a)add('A',a.open,a.log)
  // Lab can retain the previous session while waiting for an exit bid.
@@ -29,5 +32,5 @@ function auditTrades(d,date){
   if(b||extra.length)add(id,b?.open||[],[...(b?.trades||[]),...extra])
  }
  if(options&&(options.trades.length||options.open.length||options.checks?.length))add('O',options.open,options.trades)
- return {day:date,books,missing:['A','B','C','D','O'].filter(id=>!books.some(b=>b.id===id))}
+ return {day:date,books,postgres:postgresStatus(d),missing:['A','B','C','D','O'].filter(id=>!books.some(b=>b.id===id))}
 }

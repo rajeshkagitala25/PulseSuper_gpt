@@ -2,7 +2,7 @@ const fs=require('node:fs'),read=p=>fs.readFileSync(p,'utf8')
 const bridge=read('cloud/bridge.cjs')
 const section=(a,b)=>bridge.slice(bridge.indexOf(a),bridge.indexOf(b))
 function wrap(path){return '(()=>{const module={exports:{}};'+read(path)+';return module.exports})()'}
-const html=read('cloud/mobile.html').replace(/<section id=setup>.*?<\/section>/s,
+const html=read('cloud/mobile.html').replace('/*ORDER_FIELDS*/',()=>read('cloud/order-fields.js')).replace(/<section id=setup>.*?<\/section>/s,
  '<section id=setup><h2>Upstox V3 · Cloud runner</h2><p id=streamInfo style="white-space:pre-line"></p><p id=quoteUsage></p><p id=cloudStatus>Checking worker…</p><button id=verify>Verify broker</button><p id=verification role=status></p></section>')
  .replace('/*EQUITY_KEYS*/[]',()=>JSON.stringify(require('./quotes.cjs').keys))
  .replace('<p id=latency>', '<p id=screenFeed>Connecting quote stream…</p><p id=latency>')
@@ -30,6 +30,8 @@ function makeEngine(){const require=s=>s.includes('model')?ml:baseEngine;return 
 ${read('cloud/site.mjs').replace("connect-src 'self'","connect-src 'self' wss://pulsesuper-gpt.rajeshkagitala.workers.dev").replace('export default','const backend=')}
 ${read('cloud/communication.mjs')}
 ${read('cloud/dashboard-feed.mjs')}
+${read('cloud/order-fields.js')}
+${read('cloud/postgres-audit.mjs')}
 ${read('cloud/trade-audit.mjs')}
 ${read('cloud/lab.mjs')}
 ${read('cloud/options.mjs')}

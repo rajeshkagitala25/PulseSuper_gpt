@@ -133,7 +133,7 @@ test('Authenticated dashboard matches advertised version even with an older desk
  assert.equal(page.headers.get('x-pulsesuper-build'),build)
  assert.match(page.headers.get('content-security-policy'),/frame-ancestors 'none'/)
  const body=await page.text()
- assert.ok(body.includes('id=uiBuild data-build="'+build+'">v24'))
+ assert.ok(body.includes('id=uiBuild data-build="'+build+'">v25'))
  assert.doesNotMatch(body,/MCX|NATURALGAS|CRUDEOIL/i)
  env.DESK={idFromName:()=>1,get:()=>({fetch:()=>Response.json({build:'old'})})}
  const state=await entry.fetch(new Request('https://desk.test/state',{headers:{authorization}}),env)
@@ -471,6 +471,8 @@ test('private daily audit survives lab rollover, includes old control and option
  const report=await (await req(date)).json()
  assert.deepEqual(report.books.map(x=>[x.id,x.net]),[['A',-12],['B',7],['C',0],['D',0],['O',7]])
  assert.equal(report.books.at(-1).open.length,1)
+ assert.equal(report.books[1].trades[0].ledger.amount_used,3000)
+ assert.match(report.postgres,/Not configured/)
  assert.match(report.books.at(-1).best.name,/25000 CE/)
  assert.equal((await req('2026-02-31')).status,400)
  assert.deepEqual((await (await req('2026-12-01')).json()).books,[])
@@ -493,4 +495,44 @@ test('control partial and final executions survive before scheduled bar sync',as
  const report=await read()
  assert.equal(report.settled,1)
  assert.deepEqual(report.trades[0].fills.map(f=>f.qty),[4,6])
+ const records=ctx.storage.sql.exec('SELECT payload FROM order_outbox ORDER BY rowid').toArray().map(r=>JSON.parse(r.payload))
+ assert.deepEqual(records.filter(r=>r.book==='A').map(r=>[r.remaining,r.amount_used]),[[6,1000],[0,1000]])
+})
+
+test('PostgreSQL audit retains stop adjustments and partial fills across failure and restart',async t=>{
+ const now=Date.UTC(2026,11,28,14)
+ t.mock.method(Date,'now',()=>now)
+ const ctx=context(),env={AUDIT_REST_URL:'https://audit.test/rest/v1',AUDIT_WRITER_TOKEN:'test-only'}
+ const d=new PaperDesk(ctx,env),b=d.options.b
+ const order={key:'NSE_FO|test',contract:{instrument_key:'NSE_FO|test',lot_size:50,expiry:now+86400000},
+  t:now-5000,entry:101,initialStop:90,stop:90,target:123,size:150,qty:150}
+ b.open.push(order)
+ d.options.save()
+ order.stop=103
+ d.options.save()
+ order.qty=50
+ order.fills=[{t:now-500,price:103,qty:100}]
+ d.options.save()
+ b.open=[]
+ b.trades.push({...order,closed:now,qty:0,avg:103,fills:[...order.fills,{t:now,price:103,qty:50}]})
+ d.options.save()
+ const calls=[]
+ t.mock.method(globalThis,'fetch',async(url,opts)=>{
+  calls.push({url,events:JSON.parse(opts.body).events})
+  return calls.length===1?new Response('',{status:503}):Response.json(calls.at(-1).events.length)
+ })
+ const wake=desk=>desk.fetch(new Request('https://desk.test/wake'))
+ await wake(d)
+ assert.equal(ctx.storage.sql.exec('SELECT count(*) n FROM order_outbox').one().n,4)
+ const restarted=new PaperDesk(ctx,env)
+ await wake(restarted)
+ assert.equal(calls[0].url,'https://audit.test/rest/v1/rpc/append_paper_orders')
+ assert.deepEqual(calls[0],calls[1])
+ const rows=calls[1].events
+ assert.deepEqual(rows.map(r=>r.remaining),[150,150,50,0])
+ assert.deepEqual(rows.map(r=>r.trailed_stop),[null,103,103,103])
+ assert.ok(rows.every(r=>r.lot_size===50&&r.units===150&&r.amount_used===15150&&r.initial_stop===90&&r.started_at===order.t))
+ assert.equal(rows.at(-1).ended_at,now)
+ assert.equal(rows.at(-1).record.fills.length,2)
+ assert.equal(ctx.storage.sql.exec('SELECT count(*) n FROM order_outbox').one().n,0)
 })

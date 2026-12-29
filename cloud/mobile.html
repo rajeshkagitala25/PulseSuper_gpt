@@ -38,17 +38,12 @@ section.folded>:not(.foldHead),section.folded>.foldHead.row>:not(h1,h2){display:
  .tradeGrid .tradePanel{padding:12px}
 }
 .tradeGrid .pending{border-color:#73572f}
-.tradeGrid .values{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 .tradeGrid .metric strong{font-size:13px;overflow-wrap:anywhere}
 .tradeGrid small{display:block;margin-top:5px}
 .tradeGrid summary{cursor:pointer;color:var(--blue);padding:10px 0 2px}
 .tradeGrid .calc{border-top:1px solid var(--edge);margin-top:10px;padding-top:10px;gap:6px}
 .tradeGrid .calc strong{font-size:18px}
-.tradeGrid .track{height:5px;margin:12px 0;background:linear-gradient(90deg,#ac5267,#47526e,#249d90);position:relative;border-radius:6px}
-.tradeGrid .track i{position:absolute;top:-3px;width:3px;height:11px;background:white;border-radius:2px}
-.tradeGrid .track i:first-child{opacity:.52}
 #tracker .note{color:#526681;font-size:12px;line-height:1.6}
-@media(max-width:420px){.tradeGrid .values{grid-template-columns:repeat(2,minmax(0,1fr))}}
 /* Keep net visible on narrow screens. Stack price pairs in each table row. */
 @container (max-width: 600px){
  .tradeGrid table,.tradeGrid thead,.tradeGrid tbody{display:block}
@@ -130,6 +125,15 @@ button,select{font-weight:550;font-size:13px}
  .ticker strong{margin:3px 0 0}
 }
 #backupStatus{color:#884700;background:#fff4dc;border-radius:8px;padding:9px 14px;font-weight:600}
+ .orderFacts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:12px 0}
+.orderFacts .metric{background:white;border:1px solid var(--edge);border-radius:8px;padding:10px;overflow-wrap:anywhere}
+.orderFacts .metric small{display:block;color:var(--muted)}
+.orderFacts .metric strong{font-size:15px;line-height:1.5}
+.orderFacts .metric:nth-child(3) strong{color:var(--blue)}
+.tradePanel details,#tradeReport details{border-top:1px solid var(--edge);margin-top:10px}
+#tradeReport summary{padding:10px 0;cursor:pointer}
+#tradeReport details details{margin:0 0 0 10px}
+@media(max-width:760px){.orderFacts{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.orderFacts .metric strong{font-size:13px}}
 </style>
 <header><div class=shell><div class=brand><svg viewBox="0 0 34 34" aria-hidden=true><rect width="34" height="34" rx="10" fill="#2364e7"/><path d="M4 18H10L14 8L19 26L23 15L26 18H30" stroke="white" fill="none" stroke-width="2.4" stroke-linejoin="round"/></svg>PulseSuper</div><nav id=tabs aria-label="Workspace"></nav><span class=badge>Paper only</span></div></header>
 <main>
@@ -142,7 +146,7 @@ button,select{font-weight:550;font-size:13px}
 <section class=ticker id=ticker></section>
 <p id=latency>Upstox V3 · Waiting for market data</p>
 <div data-view=Orchestrator>
-<section id=tracker><div class=row><h2>Execution tracker</h2><small id=uiBuild data-build="desk-24-options">v24</small><select id=bookFilter aria-label="Paper book" hidden><option value="">All books</option><option value=A>A · Control</option><option value=B>B · Adaptive</option><option value=C>C · Statistical</option><option value=D>D · Hybrid</option><option id=optionFilter value=O hidden>O · Index &amp; stock options</option></select></div><p class=mandate id=optionStatus>ETF entries only</p><details id=stockStatus hidden><summary>Stock option decisions</summary><p id=stockReasons></p></details><div class=tags id=filters></div><div class=neg role=status id=feedGap></div><div class=note id=scope></div><div id=positions class=tradeGrid role=region aria-label="Trades by instrument" tabindex=0>
+<section id=tracker><div class=row><h2>Execution tracker</h2><small id=uiBuild data-build="desk-25-ledger">v25</small><select id=bookFilter aria-label="Paper book" hidden><option value="">All books</option><option value=A>A · Control</option><option value=B>B · Adaptive</option><option value=C>C · Statistical</option><option value=D>D · Hybrid</option><option id=optionFilter value=O hidden>O · Index &amp; stock options</option></select></div><p class=mandate id=optionStatus>ETF entries only</p><details id=stockStatus hidden><summary>Stock option decisions</summary><p id=stockReasons></p></details><div class=tags id=filters></div><div class=neg role=status id=feedGap></div><div class=note id=scope></div><div id=positions class=tradeGrid role=region aria-label="Trades by instrument" tabindex=0>
 <table aria-label="Execution tracker"><thead><tr><th scope=col>Instrument</th><th scope=col>Entry</th><th scope=col>Stop loss</th><th scope=col>Target</th><th scope=col><span class=fullLabel>Current / exit</span><span class=shortLabel>Now/exit</span></th><th scope=col>Net ₹</th></tr></thead><tbody id=tradeRows></tbody></table></div></section>
 <div class=cols><section><div class=row><h2>Decision journal</h2><a id=journal href="/session" download="session.json" hidden>Equity session ↓</a></div><div id=decisions></div></section>
 <section><h2>Paper account</h2><p>Realised P&amp;L · today</p><div id=pnl class=amount>—</div><p id=summary>No session yet</p><div id=account></div></section></div></div>
@@ -246,7 +250,28 @@ function node(root,i,title,info,click,active){
  child(n,'span','0'+(i+1),'icon')
  const d=child(n,'div','');child(d,'strong',title);child(d,'small',info);n.onclick=click
 }
-const expandedOrders=new Set()
+/*ORDER_FIELDS*/
+const expandedOrders=new Set(),expandedNotes=new Set()
+function orderFacts(card,o,armed=false,price=o.bid??o.mark){
+ const f=orderFields(o,armed)
+ const stamp=t=>t?new Date(t).toLocaleString('en-GB',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'}):'—'
+ const rupees=v=>Number.isFinite(v)?'₹'+v.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:4}):'—'
+ const grid=child(card,'div','','orderFacts')
+ const lots=f.lot_size&&f.units&&f.units%f.lot_size===0?f.units/f.lot_size:null
+ const fields=[
+  [armed?'Proposed · IST':'Start · IST',stamp(armed?o.created:f.started_at)],
+  [armed?'Expires · IST':'End · IST',armed?stamp(o.expires??o.until):f.ended_at?stamp(f.ended_at):'Open'],
+  ['Amount used',rupees(f.amount_used)],['Filled units',fmt(f.units)],
+  [armed?'Trigger':'Entry',rupees(armed?o.entry:f.entry)],['Target',rupees(f.target)],
+  ['Initial stop-loss',rupees(f.initial_stop)],['Trailed stop-loss',rupees(f.trailed_stop)],
+  [o.closed?'Avg exit':armed?'Last price':'Last bid',rupees(o.closed?f.exit_price:price)],
+  ['Units left',fmt(f.remaining)],['Lot size',f.lot_size??(o.contract?'—':'N/A')],['Filled lots',lots??(o.contract?'—':'N/A')]
+ ]
+ for(const [label,value] of fields)metric(grid,label,value)
+}
+function fillRows(el,o){
+ for(const fill of o.fills||[])child(el,'small','Sold '+fill.qty+' × ₹'+fmt(fill.price)+' · '+clock(fill.t)+' IST')
+}
 function loadDashboard(build){
  const u=new URL(location.href)
  u.searchParams.set('ui',build)
@@ -401,6 +426,7 @@ function displayBoard(s,live){
  renderOrders($('tradeRows'),narrowed,combined.length)
  function renderOrders(body,narrowed,total=0){
   const grid=body.closest('.tradeGrid'),scroll=grid.scrollLeft
+  const notesFocus=body.contains(document.activeElement)?document.activeElement.dataset.notes:null
   const focus=body.contains(document.activeElement)?document.activeElement.dataset.ref:null
   body.replaceChildren()
   if(!narrowed.length)child(child(body,'tr',''),'td',count||total?'No orders match this view.':'Waiting for fresh quotes.','empty muted').colSpan=6
@@ -420,7 +446,7 @@ function displayBoard(s,live){
    const toggle=child(th,'button','','tradeButton')
    toggle.type='button';toggle.dataset.ref=ref
    const label=child(toggle,'span',title)
-   const units=o.initialQty??o.qty,lot=o.contract?.lot_size
+   const units=st==='Armed'?null:o.initialQty??o.qty,lot=o.contract?.lot_size
    const venue=info.option&&info.key?info.key.split('_')[0]:''
    const quantity=units?(info.option&&lot&&units%lot===0?units/lot+' lot'+(units===lot?'':'s')+' × '+lot+' = '+units+' units':units+(info.type==='NSE stock'?' shares':' units')):''
    child(label,'small',[side,info.type,venue,quantity].filter(Boolean).join(' · '),'side')
@@ -451,35 +477,31 @@ function displayBoard(s,live){
     const head=child(card,'div','','row')
     child(head,'strong',title)
     child(head,'span',status,wait||!held?'tag':'badge')
-    child(card,'small',['Paper',side,info.type,info.expiry?'Expiry '+info.expiry:''].filter(Boolean).join(' · '))
-    if(info.option)child(card,'small',[info.key,quantity,o.source,o.desired?o.desired+" lots requested":"",o.limit?"Sizing · "+o.limit:"",o.stopPct?"Initial stop distance "+o.stopPct+"%":"",o.momentum!=null?'5m '+(100*o.momentum).toFixed(3)+'%':'',o.reason].filter(Boolean).join(' · '))
-    if(info.warning)child(card,'small',info.warning+(o.name&&!o.name.includes('|')?' · Saved as '+o.name:''),'neg')
-    const filled=o.t
     const time=t=>t?clock(t):'—'
-    child(card,'small',[o.strategy||'Setup','Proposed '+time(o.created),filled?'Filled '+time(filled):'',done?'Closed '+time(o.closed):'','IST'].filter(Boolean).join(' · '))
-    const values=child(card,'div','','values')
-    for(const [k,v] of [[held||done?'Entry':'Trigger',fmt(o.entry)],[done?'Avg exit':held?'Last bid':'Last price',fmt(price)],info.option?[held?'Units left':'Units',done?o.initialQty:o.qty??'—']:[info.type==='NSE ETF'?'ETF units':held?'Shares left':'Shares',o.qty??'—'],['Stop',fmt(o.stop)],['Target',fmt(o.target)],o.book?['Rank',fmt(o.rank)]:['Net reward / risk',netRatio(o)==null?'—':netRatio(o).toFixed(2)+'×']])metric(values,k,v)
-    if(o.target>o.stop&&Number.isFinite(price)){
-     const bar=child(card,'div','','track')
-     for(const x of [o.entry,price])child(bar,'i','').style.left=Math.max(0,Math.min(99,100*(x-o.stop)/(o.target-o.stop)))+'%'
-    }
-    if(o.book){
-     child(card,'small','Book '+o.book+' · '+(held?o.reason||'Hold':status)+' · '+(st==='Armed'?'Projected edge '+display(o.edge):'Fees '+display(o.fees)+' · Net '+display(o.net)))
-     if(o.moves)child(card,'small','1/3/5/15/30m % · '+o.moves.map(v=>(v*100).toFixed(2)).join(' / '))
-    }
-    if(st!=='Armed'&&figures){
-     const pnl=done?o.net:figures.net
+    if(info.warning)child(card,'small',info.warning,'neg')
+    orderFacts(card,o,st==='Armed',price)
+    if(wait||done)child(card,'small',(wait?'Pending · ':'Exit · ')+(o.exiting||'Settled'),wait?'neg':'')
+    if(held&&old)child(card,'small','Stale bid · '+time(o.markTime)+' IST','neg')
+    if(held&&units>o.qty)child(card,'small','Partial exit · '+(units-o.qty)+' units sold')
+    if(st!=='Armed'){
      const calc=child(card,'div','','row calc')
-     child(calc,'span',done?'Realised net':old?'Open net · stale':'Open net · estimate')
-     child(calc,'strong',display(pnl),pnl<0?'neg':'pos')
-     child(card,'small','Gross '+display(figures.gross)+' · Est. costs '+display(figures.cost))
-     if(held&&o.initialQty>o.qty)child(card,'small','Partial exit · '+(o.initialQty-o.qty)+' filled · realised '+display(o.net)+' · trade total '+display(pnl+(o.net||0)))
-    }
-    if(held)child(card,'small','Bid time '+time(o.markTime??rows[o.i]?.t)+' IST'+(old?' · Stale · fresh bid required':''),old?'neg':'')
-    if(wait||done)child(card,'small',(wait?'Pending · ':'Exit · ')+(o.exiting||'Settled')+(wait?' · awaiting executable bid depth':''),wait?'neg':'')
-    if(!held&&!done)child(card,'small','Waiting for a qualifying ask · expires '+time(o.expires||o.until))
-    const detail=child(card,'div','')
-    child(detail,'strong','Decision & fills')
+     child(calc,'span',done?'Realised net':old?'Estimated net · stale':'Estimated net')
+     child(calc,'strong',value==null?'—':(value>0?'+':value<0?'−':'')+'₹'+Math.abs(value).toLocaleString('en-IN',{minimumFractionDigits:2}),value<0?'neg':value>0?'pos':'')
+    }else child(card,'small','Waiting for a qualifying ask')
+    const detail=child(card,'details','')
+    child(detail,'summary','Decision & fills')
+    detail.firstChild.dataset.notes=ref
+    detail.open=expandedNotes.has(expansionKey)
+    if(notesFocus===String(ref))detail.firstChild.focus({preventScroll:true})
+    detail.ontoggle=()=>{if(detail.isConnected)detail.open?expandedNotes.add(expansionKey):expandedNotes.delete(expansionKey)}
+    child(detail,'small',[o.strategy,side,info.type,o.source,o.reason,o.created?'Proposed '+time(o.created)+' IST':''].filter(Boolean).join(' · '))
+    if(info.option)child(detail,'small',[quantity,o.desired?o.desired+' lots requested':'',o.limit?'Sizing · '+o.limit:'',o.stopPct?'Initial stop distance '+o.stopPct+'%':'',o.momentum!=null?'5m '+(100*o.momentum).toFixed(3)+'%':''].filter(Boolean).join(' · '))
+    if(o.moves)child(detail,'small','1/3/5/15/30m % · '+o.moves.map(v=>(v*100).toFixed(2)).join(' / '))
+    if(o.book)child(detail,'small','Rank '+fmt(o.rank)+' · '+(st==='Armed'?'Projected edge '+display(o.edge):'Fees '+display(o.fees)))
+    else if(figures)child(detail,'small','Gross '+display(figures.gross)+' · Est. costs '+display(figures.cost)+(held&&units>o.qty?' · Realised '+display(o.net):''))
+    if(!o.book&&netRatio(o)!=null)child(detail,'small','Net reward / risk '+netRatio(o).toFixed(2)+'×')
+    if(held)child(detail,'small','Bid time '+time(o.markTime??rows[o.i]?.t)+' IST')
+    fillRows(detail,o)
     child(detail,'small','Paper ID '+String(ref)+(o.quality!=null?' · Rank score '+o.quality+' (not a probability)':''))
     if(info.key)child(detail,'small','Upstox instrument · '+info.key)
     if(o.trigger!=null&&st!=='Armed')child(detail,'small','Trigger '+fmt(o.trigger)+' · entry slippage '+fmt(o.entry-o.trigger))

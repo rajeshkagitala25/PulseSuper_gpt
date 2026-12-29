@@ -57,6 +57,8 @@ Check [unattended operations](UNATTENDED.md), [Slack setup](SLACK.md) and [deplo
 
 ## Daily trade audit
 
+Open a row for the first fill, final close, original units and gross entry value before fees. Expand Decision & fills for the execution record. Verify initial and trailed stops separately. Check the [PostgreSQL queue and setup](postgres/README.md) on the Worker. When Site hosting metadata is unavailable, use `node cloud/build.cjs --ui-test` for browser checks only.
+
 Orchestrator → Daily trade audit → select IST date → Review day. Download the dated report from the authenticated desk. Keep reports private. The Worker reads A from sessions, B–D from lab_days and late closes from lab_carry, and O from index_books. The current lab ledger is archived on upgrade. Old aggregate history cannot establish individual fills. Check missing books, unresolved positions and partial proceeds separately. Compare settled trades by close day and book. Never sum independent accounts or include open marks in settled net. Review day refreshes a report loaded earlier. No automatic deletion is scheduled. Monitor free-tier storage capacity.
 
 ## Six layers and decision handoffs
