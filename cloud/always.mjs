@@ -347,7 +347,7 @@ export class PaperDesk{
   if(path==='/wake'){
    if(new URL(req.url).searchParams.has('preflight')){await requestApproval(this,true);await this.morningCheck()}
    else await this.wake()
-   await flushOrderAudit(this)
+   backfillOrders(this)
    return reply({ok:true})
   }
   if(path==='/verify'){
@@ -440,7 +440,7 @@ export class PaperDesk{
    // Keep the control book durable between routine bar checkpoints.
    if(sequence!==book.sequence&&book.events.some(e=>e.seq>sequence&&['Opened','Trailing','Partial exit','Closed'].includes(e.action))){
     this.ctx.storage.sql.exec("UPDATE sessions SET snapshot=json_set(snapshot,'$.book',json(?)) WHERE day=?",JSON.stringify(book),date)
-    queueOrders(this.ctx.storage.sql,'A',[...book.open,...book.log])
+    saveOrders(this.ctx.storage.sql,'A',[...book.open,...book.log])
    }
    const now=Date.now()
    const rows=ticks.filter(([i,p,t,bid,ask,v,aq,bq])=>i>=3&&positive(p)&&positive(bid)&&positive(bq)&&!(ask>0&&ask<bid)&&Math.abs(now-t)<=5000)

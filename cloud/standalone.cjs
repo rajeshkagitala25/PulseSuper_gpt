@@ -31,7 +31,7 @@ ${read('cloud/site.mjs').replace("connect-src 'self'","connect-src 'self' wss://
 ${read('cloud/communication.mjs')}
 ${read('cloud/dashboard-feed.mjs')}
 ${read('cloud/order-fields.js')}
-${read('cloud/postgres-audit.mjs')}
+${read('cloud/order-audit.mjs')}
 ${read('cloud/trade-audit.mjs')}
 ${read('cloud/lab.mjs')}
 ${read('cloud/options.mjs')}

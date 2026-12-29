@@ -472,7 +472,7 @@ test('private daily audit survives lab rollover, includes old control and option
  assert.deepEqual(report.books.map(x=>[x.id,x.net]),[['A',-12],['B',7],['C',0],['D',0],['O',7]])
  assert.equal(report.books.at(-1).open.length,1)
  assert.equal(report.books[1].trades[0].ledger.amount_used,3000)
- assert.match(report.postgres,/Not configured/)
+ assert.deepEqual(report.storage,{verified:4,total:4,incomplete:4})
  assert.match(report.books.at(-1).best.name,/25000 CE/)
  assert.equal((await req('2026-02-31')).status,400)
  assert.deepEqual((await (await req('2026-12-01')).json()).books,[])
@@ -495,14 +495,14 @@ test('control partial and final executions survive before scheduled bar sync',as
  const report=await read()
  assert.equal(report.settled,1)
  assert.deepEqual(report.trades[0].fills.map(f=>f.qty),[4,6])
- const records=ctx.storage.sql.exec('SELECT payload FROM order_outbox ORDER BY rowid').toArray().map(r=>JSON.parse(r.payload))
+ const records=ctx.storage.sql.exec('SELECT * FROM paper_order_events ORDER BY id').toArray()
  assert.deepEqual(records.filter(r=>r.book==='A').map(r=>[r.remaining,r.amount_used]),[[6,1000],[0,1000]])
 })
 
-test('PostgreSQL audit retains stop adjustments and partial fills across failure and restart',async t=>{
+test('SQLite ledger keeps the full fill history and latest state across restart and out-of-order replay',async t=>{
  const now=Date.UTC(2026,11,28,14)
  t.mock.method(Date,'now',()=>now)
- const ctx=context(),env={AUDIT_REST_URL:'https://audit.test/rest/v1',AUDIT_WRITER_TOKEN:'test-only'}
+ const ctx=context(),env={}
  const d=new PaperDesk(ctx,env),b=d.options.b
  const order={key:'NSE_FO|test',contract:{instrument_key:'NSE_FO|test',lot_size:50,expiry:now+86400000},
   t:now-5000,entry:101,initialStop:90,stop:90,target:123,size:150,qty:150}
@@ -516,23 +516,47 @@ test('PostgreSQL audit retains stop adjustments and partial fills across failure
  b.open=[]
  b.trades.push({...order,closed:now,qty:0,avg:103,fills:[...order.fills,{t:now,price:103,qty:50}]})
  d.options.save()
- const calls=[]
- t.mock.method(globalThis,'fetch',async(url,opts)=>{
-  calls.push({url,events:JSON.parse(opts.body).events})
-  return calls.length===1?new Response('',{status:503}):Response.json(calls.at(-1).events.length)
- })
- const wake=desk=>desk.fetch(new Request('https://desk.test/wake'))
- await wake(d)
- assert.equal(ctx.storage.sql.exec('SELECT count(*) n FROM order_outbox').one().n,4)
- const restarted=new PaperDesk(ctx,env)
- await wake(restarted)
- assert.equal(calls[0].url,'https://audit.test/rest/v1/rpc/append_paper_orders')
- assert.deepEqual(calls[0],calls[1])
- const rows=calls[1].events
+ const sql=ctx.storage.sql
+ const current=()=>sql.exec('SELECT e.* FROM paper_orders p JOIN paper_order_events e ON p.event_id=e.id').one()
+ const rows=sql.exec('SELECT * FROM paper_order_events ORDER BY id').toArray()
  assert.deepEqual(rows.map(r=>r.remaining),[150,150,50,0])
  assert.deepEqual(rows.map(r=>r.trailed_stop),[null,103,103,103])
- assert.ok(rows.every(r=>r.lot_size===50&&r.units===150&&r.amount_used===15150&&r.initial_stop===90&&r.started_at===order.t))
- assert.equal(rows.at(-1).ended_at,now)
- assert.equal(rows.at(-1).record.fills.length,2)
- assert.equal(ctx.storage.sql.exec('SELECT count(*) n FROM order_outbox').one().n,0)
+ assert.ok(rows.every(r=>r.book==='O'&&r.instrument===order.key&&r.lot_size===50&&r.units===150&&r.amount_used===15150&&r.initial_stop===90&&r.started_at===order.t&&r.entry===101&&r.target===123))
+ assert.equal(current().ended_at,now)
+ assert.equal(current().exit_price,103)
+ assert.equal(current().current_stop,103)
+ assert.deepEqual(JSON.parse(current().record),b.trades[0])
+ const restarted=new PaperDesk(ctx,env)
+ const report=await (await restarted.fetch(new Request('https://desk.test/trade-audit'))).json()
+ assert.deepEqual(report.storage,{verified:1,total:1,incomplete:0})
+ restarted.options.b.open=[order]
+ restarted.options.save()
+ assert.equal(current().ended_at,now)
+ assert.equal(sql.exec('SELECT count(*) n FROM paper_order_events').one().n,4)
+})
+
+test('SQLite daily review verifies all five books and flags mismatched persisted fields',async t=>{
+ const now=Date.UTC(2026,11,28,5)
+ t.mock.method(Date,'now',()=>now)
+ const ctx=context(),sql=ctx.storage.sql,d=new PaperDesk(ctx,{})
+ const o={key:'TEST',t:now,entry:100,initialStop:95,stop:102,target:110,size:10,qty:6,fills:[{t:now+50,price:104,qty:4}]}
+ const s=d.lab.start('Equity',now)
+ for(const b of s.books)b.open=[o]
+ d.lab.save(s,now)
+ d.options.b.open=[{...o,contract:{instrument_key:'TEST',lot_size:2,expiry:now+86400000}}]
+ d.options.save()
+ sql.exec('INSERT INTO sessions VALUES(?,?,?,?,?)','2026-12-28',now,JSON.stringify({book:{open:[{...o,initialQty:10}],log:[]}}),'[]','[]')
+ const read=async()=> (await (await d.fetch(new Request('https://desk.test/trade-audit'))).json()).storage
+ assert.deepEqual(await read(),{verified:5,total:5,incomplete:0})
+ const rows=sql.exec('SELECT e.* FROM paper_orders p JOIN paper_order_events e ON p.event_id=e.id ORDER BY book').toArray()
+ assert.deepEqual(rows.map(r=>r.book),['A','B','C','D','O'])
+ for(const r of rows){
+  assert.equal(r.amount_used,1000)
+  assert.equal(r.remaining,6)
+  assert.equal(r.trailed_stop,102)
+  assert.equal(r.lot_size,r.book==='O'?2:null)
+  assert.deepEqual(JSON.parse(r.record).fills,o.fills)
+ }
+ sql.exec("UPDATE paper_order_events SET amount_used=1 WHERE book='C'")
+ assert.deepEqual(await read(),{verified:4,total:5,incomplete:0})
 })

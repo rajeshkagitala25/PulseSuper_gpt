@@ -16,7 +16,7 @@ with sync_playwright() as p:
      assert r.request.post_data_json==dict(action='save',id='client',secret='test-secret',user='test-user')
      state['notifier']=dict(configured=True,pending=True,message='Approve in Upstox')
      r.fulfill(json=state['notifier'])
-    elif '/trade-audit?' in r.request.url:r.fulfill(json={'day':state['today'],'books':[dict(id='A',settled=1,wins=1,losses=0,net=45,open=[],trades=[dict(name='ITC',entry=100,exit=105,closed=1,net=45,initialQty=10)])],'missing':['C']})
+    elif '/trade-audit?' in r.request.url:r.fulfill(json={'day':state['today'],'storage':dict(total=1,verified=1,incomplete=1),'books':[dict(id='A',settled=1,wins=1,losses=0,net=45,open=[],trades=[dict(name='ITC',entry=100,exit=105,closed=1,net=45,initialQty=10)])],'missing':['C']})
     elif '/audit?' in r.request.url:r.fulfill(json={'alerts':False,'commands':False,'rows':[{'delivery':'local','summary':'Equity · Closed'}]})
     elif r.request.url.endswith('/control'):
      change=r.request.post_data_json
@@ -130,6 +130,7 @@ with sync_playwright() as p:
     assert t.locator('#uiBuild').inner_text()=='v25'
     t.locator('#tradeReport summary').first.wait_for()
     assert '1 settled' in t.locator('#tradeReport').inner_text()
+    assert '1 / 1 records matched · 1 incomplete' in t.locator('#tradeReport').inner_text()
     t.locator('#tradeReport summary').first.click()
     assert 'ITC' in t.locator('#tradeReport').inner_text()
     t.locator('#tradeReport details details summary').first.click()
@@ -175,7 +176,7 @@ with sync_playwright() as p:
     t.evaluate('void refresh()')
     t.wait_for_url('**/?ui=desk-next')
     t.locator('#updatePage').wait_for()
-    state['build']='desk-25-ledger'
+    state['build']='desk-25-sqlite'
     t.evaluate('refresh()')
     assert t.locator('#updatePage').is_hidden()
    assert not errors,errors

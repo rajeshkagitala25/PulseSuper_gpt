@@ -64,7 +64,10 @@ async function reviewTrades(){
   if(request!==reportRequest)return
   if(!Array.isArray(r.books)||r.day!==date)throw Error()
   root.replaceChildren()
-  if(r.postgres)child(root,'small','PostgreSQL · '+r.postgres)
+  if(r.storage?.total){
+   const {verified,total,incomplete}=r.storage
+   child(root,'small','SQLite · '+verified+' / '+total+' records matched'+(incomplete?' · '+incomplete+' incomplete':'')+(verified<total?' · Check storage':''),verified<total||incomplete?'neg':'')
+  }
   if(!r.books.length){child(root,'p','No detailed records for this day.');return}
   file.href=url;file.download='PulseSuper-'+date+'.json';file.hidden=false
   for(const b of r.books){
@@ -77,6 +80,7 @@ async function reviewTrades(){
     const order=child(card,'details','')
     const n=child(order,'summary',o.name+' · '+(o.initialQty??o.size??o.qty)+' units · '+fmt(o.entry)+' → '+(o.closed?fmt(o.avg??o.exit):'open'))
     orderFacts(order,o)
+    if(o.missingFields?.length)child(order,'small','Missing · '+o.missingFields.join(', ').replaceAll('_',' '),'neg')
     fillRows(order,o)
     if(o.closed)child(n,'strong',' · '+display(o.net),o.net>0?'pos':o.net<0?'neg':'')
    }

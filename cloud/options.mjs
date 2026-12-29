@@ -67,7 +67,7 @@ export class OptionDesk{
  save(){
   const b=this.b
   this.sql.exec('INSERT OR REPLACE INTO index_books VALUES(?,?)',b.date,JSON.stringify(b))
-  queueOrders(this.sql,'O',[...b.open,...b.trades])
+  saveOrders(this.sql,'O',[...b.open,...b.trades])
  }
  clock(now){
   const date=day(now)

@@ -8,7 +8,7 @@ Pick the symptom, then read only the named function or section. Paths are relati
 | WebSocket 403 | [Worker](cloud/always.mjs) · openSocket, upgradeSigned, connectV3 | feed · [Worker tests](cloud/always.test.mjs), [FEED-001](KNOWN_ISSUES.md#feed-001) |
 | REST volume | Worker snapshots and quoteCount, [V3 sampler](cloud/depth.mjs) | feed · per-endpoint attempts, cooldown and source separation |
 | Keys and expiry | [wire data](cloud/quotes.cjs) · keys, [lab](cloud/lab.mjs) · allowedExpiry | instrument · identity, freshness, period boundaries |
-| Order details and PostgreSQL | [fields](cloud/order-fields.js), [outbox](cloud/postgres-audit.mjs), [migration](postgres/001_paper_orders.sql) | [restart and retry](cloud/always.test.mjs) · [setup](postgres/README.md) |
+| Order details and SQLite | [fields](cloud/order-fields.js), [ledger](cloud/order-audit.mjs) | [history, restart and readback](cloud/always.test.mjs) |
 | Daily trade audit | [trade archive](cloud/trade-audit.mjs), [owner report](cloud/lab-ui.js) · reviewTrades | Verify partial fills, migration, IST dates and missing books |
 | Stock and index paper trades | [OptionDesk](cloud/options.mjs) · indexContracts, indexPlan, frame, view | [tests](cloud/options.test.mjs) · exchange, lots, expiry, later ask, bid partials, restart |
 | Missing setup | [runner](runner.cjs) · consume and evaluate, [engine](dist/engine.js) · analyse and levels | regime, breadth, scanner · [signal tests](cloud/signals.test.mjs) |
