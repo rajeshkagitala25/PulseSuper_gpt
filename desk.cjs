@@ -34,7 +34,7 @@ function createDesk(input,record,clock=Date.now){
   }
   if(req.method==='GET'&&req.url==='/')return send(200,'text/html',html)
   if(req.method==='GET'&&req.url==='/state'){
-   const rows=names.map((name,i)=>{
+   const rows=names.slice(0,13).map((name,i)=>{
     const b=bars.get(i)
     return {name,bid:b?.bid,ask:b?.ask,price:b?.p,age:book.last[i]?Date.now()-book.last[i]:null,minutes:b?.a.length||0,signal:b?.signal,history:b?.a.slice(-60)||[]}
    })

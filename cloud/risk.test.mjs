@@ -3,9 +3,13 @@ import assert from 'node:assert/strict'
 import {Book} from '../dist/engine.js'
 import {createRequire} from 'node:module'
 const require=createRequire(import.meta.url)
-function prepared(){
+function prepared(legacy=false){
  delete require.cache[require.resolve('../runner.cjs')]
+ // Keep exercising the retired entry path with isolated fixtures only.
+ const base=require('../dist/engine.js'),prior=base.cashEntries
+ if(legacy)base.cashEntries=[13,14,15]
  const engine=require('../runner.cjs')
+ base.cashEntries=prior
  const t=Date.UTC(2026,11,22,3,45)
  function frame(i,ms,ask=101.5,bid=ask-.01,size=10){
   const stamp=t+30*60000+ms
@@ -18,7 +22,7 @@ function prepared(){
  return {engine,book:engine.book,frame}
 }
 test('simultaneous signals rank before execution, later tick required and duplicate rejected',()=>{
- const {frame,book}=prepared()
+ const {frame,book}=prepared(true)
  assert.deepEqual(book.queue.map(o=>o.i).sort(),[13,14,15]);assert.equal(book.count,0)
  const [a,b,c]=book.queue
  assert.equal(frame(a.i,0),undefined)
@@ -29,7 +33,7 @@ test('simultaneous signals rank before execution, later tick required and duplic
 })
 test('expiry, gap, slippage, sync outage and restart cannot open old proposals',()=>{
  for(const how of ['expire','gap','slip','offline','restart']){
-  const {engine,frame,book}=prepared(),i=book.queue[0].i
+  const {engine,frame,book}=prepared(true),i=book.queue[0].i
   if(how==='offline')engine.blocked=true
   if(how==='restart')book.restore(JSON.parse(JSON.stringify(book)))
   frame(i,how==='expire'?16000:how==='gap'?125000:100,how==='slip'?102:101.5)
@@ -38,7 +42,7 @@ test('expiry, gap, slippage, sync outage and restart cannot open old proposals',
  }
 })
 test('exit size constrained by bids, partial proceeds persist across restart',()=>{
- const {frame,book}=prepared(),i=book.queue[0].i
+ const {frame,book}=prepared(true),i=book.queue[0].i
  frame(i,100);frame(i,200,103,102,3)
  assert.equal(book.open[0].qty,7)
  book.restore(JSON.parse(JSON.stringify(book)))
@@ -49,7 +53,7 @@ test('exit size constrained by bids, partial proceeds persist across restart',()
  assert.ok(Math.abs(book.log[0].exit-101.643)<1e-6)
 })
 test('emergency stop exits both instruments on fresh bids despite entry block',()=>{
- const {frame,book,engine}=prepared(),ids=book.queue.slice(0,2).map(x=>x.i)
+ const {frame,book,engine}=prepared(true),ids=book.queue.slice(0,2).map(x=>x.i)
  ids.forEach(i=>frame(i,100));book.halt=true;engine.blocked=true
  ids.forEach(i=>frame(i,300))
  assert.equal(book.open.length,0);assert.equal(book.log.length,2)
@@ -99,8 +103,9 @@ test('frame checks held positions first, preserves shared limits, rejects missin
 test('control discards direct pending share buys and retains stock evidence',()=>{
  const {engine,book,frame}=prepared()
  assert.equal(engine.bars.get(3).signal.reason,'Stock options only')
- book.queue.unshift({...book.queue[0],i:3})
+ assert.deepEqual(book.queue,[])
+ book.queue.push(...[3,13,14,15].map(i=>({i,entry:101.5,created:engine.book.last[i],expires:engine.book.last[i]+5000})))
  frame(3,100)
  assert.equal(book.open.length,0)
- assert.ok(book.queue.every(o=>o.i>=13))
+ assert.deepEqual(book.queue,[])
 })

@@ -140,16 +140,16 @@ button,select{font-weight:550;font-size:13px}
 <button id=updatePage hidden>Update dashboard</button>
 <div class=bar><span id=health role=status>Checking session…</span><div class=row><button id=launch>Feed settings</button><button id=stop disabled>Stop entries</button></div></div>
 <div data-view=Orchestrator><section class=hero><div class=row><h1>Parallel orchestrator</h1><span class=tag id=guard>Waiting for feed</span></div>
-<div class=network><div class=stack id=channels></div><svg class=links aria-hidden=true></svg><div class=core><canvas width=540 height=540 aria-hidden=true id=orb></canvas><div><span class=cap>Lead agent</span><strong id=stage>Standby</strong><small id=scan>0 / 16 fresh</small></div></div><svg class="links flip" aria-hidden=true></svg><div class=stack id=pipeline></div></div></section>
+<div class=network><div class=stack id=channels></div><svg class=links aria-hidden=true></svg><div class=core><canvas width=540 height=540 aria-hidden=true id=orb></canvas><div><span class=cap>Lead agent</span><strong id=stage>Standby</strong><small id=scan>0 / 13 fresh</small></div></div><svg class="links flip" aria-hidden=true></svg><div class=stack id=pipeline></div></div></section>
 </div>
 <p id=backupStatus role=status hidden></p>
 <section class=ticker id=ticker></section>
 <p id=latency>Upstox V3 · Waiting for market data</p>
 <div data-view=Orchestrator>
-<section id=tracker><div class=row><h2>Execution tracker</h2><small id=uiBuild data-build="desk-25-sqlite">v25</small><select id=bookFilter aria-label="Paper book" hidden><option value="">All books</option><option value=A>A · Control</option><option value=B>B · Adaptive</option><option value=C>C · Statistical</option><option value=D>D · Hybrid</option><option id=optionFilter value=O hidden>O · Index &amp; stock options</option></select></div><p class=mandate id=optionStatus>ETF entries only</p><details id=stockStatus hidden><summary>Stock option decisions</summary><p id=stockReasons></p></details><div class=tags id=filters></div><div class=neg role=status id=feedGap></div><div class=note id=scope></div><div id=positions class=tradeGrid role=region aria-label="Trades by instrument" tabindex=0>
+<section id=tracker><div class=row><h2>Execution tracker</h2><small id=uiBuild data-build="desk-26-options">v26</small><select id=bookFilter aria-label="Paper book" hidden><option value="">All books</option><option value=A>A · Control</option><option value=B>B · Adaptive</option><option value=C>C · Statistical</option><option value=D>D · Hybrid</option><option id=optionFilter value=O hidden>O · Index &amp; stock options</option></select></div><p class=mandate id=optionStatus>Cash entries disabled</p><details id=stockStatus hidden><summary>Stock option decisions</summary><p id=stockReasons></p></details><div class=tags id=filters></div><div class=neg role=status id=feedGap></div><div class=note id=scope></div><div id=positions class=tradeGrid role=region aria-label="Trades by instrument" tabindex=0>
 <table aria-label="Execution tracker"><thead><tr><th scope=col>Instrument</th><th scope=col>Entry</th><th scope=col>Stop loss</th><th scope=col>Target</th><th scope=col><span class=fullLabel>Current / exit</span><span class=shortLabel>Now/exit</span></th><th scope=col>Net ₹</th></tr></thead><tbody id=tradeRows></tbody></table></div></section>
-<div class=cols><section><div class=row><h2>Decision journal</h2><a id=journal href="/session" download="session.json" hidden>Equity session ↓</a></div><div id=decisions></div></section>
-<section><h2>Paper account</h2><p>Realised P&amp;L · today</p><div id=pnl class=amount>—</div><p id=summary>No session yet</p><div id=account></div></section></div></div>
+<div class=cols><section><div class=row><h2>Decision journal</h2><a id=journal href="/session" download="session.json" hidden>Full session ↓</a></div><div id=decisions></div></section>
+<section><h2 id=accountTitle>Paper account</h2><p id=netLabel>Net P&amp;L · today</p><div id=pnl class=amount>—</div><p id=summary>No session yet</p><div id=account></div></section></div></div>
 <div data-view=Markets hidden><div class=cols><section><div class=row><h2>Market structure</h2><select id=pick aria-label="Instrument"></select></div><p id=quote>Waiting for live quotes</p><div id=chart></div><p id=reason></p><div id=checks></div></section><section><h2>Watchlist</h2><div id=watch></div></section></div></div>
 <div data-view=Model hidden><div class=cols><section><h2>Lead agent</h2><p id=policy></p><p id=progress></p><div id=result></div><div id=accuracy></div><p>Win rate counts positive net outcomes. Research breakouts use the original proposed levels. Paper trades include portfolio limits, trailing stops and partial exits.</p><p>Training requires 30 labelled days and 200 outcomes. Forward results must pass review before activation.</p><button id=approve disabled>Approve next session</button> <button id=rollback disabled>Use rules next session</button></section><section><h2>Exit model</h2><p>Eight similar price patterns from this instrument estimate the next eight minutes of downside and upside. Recent lows and volatility inform the stop. The trade can stay open longer than eight minutes. Estimates use closed bars and have no verified win rate.</p><h2>Signal quality</h2><p>Ranking score · not a win probability</p><div id=weights></div></section></div></div>
 <div data-view=Readiness hidden><section><h2>Session readiness</h2><div id=ready></div></section><section><h2>Account limits</h2><div id=limits></div><button id=toggleLimits disabled>Loading limits…</button><p>Paper only. This setting stays saved until you change it. Available cash, quote depth, exposure checks and manual stops still apply.</p><p>At 15:30 the equity market may have no bids left. An unfilled exit stays pending until a fresh bid arrives.</p></section></div>
@@ -162,7 +162,7 @@ let data,localQuote=null
 function health(h){
  if(!h)return
  const age=Date.now()-h.last
- put('latency',!h.count?'No fresh V3 frames · '+h.late+' late':(age>5000?'Stale · ':'')+'V3 · '+h.coverage+'/16 seen · median '+h.median+' ms · p95 '+h.p95+' ms · '+h.late+' late · estimates include clock skew')
+ put('latency',!h.count?'No fresh V3 frames · '+h.late+' late':(age>5000?'Stale · ':'')+'V3 · '+h.coverage+'/13 seen · median '+h.median+' ms · p95 '+h.p95+' ms · '+h.late+' late · estimates include clock skew')
 }
 function line(id,left,right){let d=document.createElement('div'),b=document.createElement('b');d.className='line';d.textContent=left;b.textContent=right;d.append(b);$(id).append(d)}
 const groups=['Nifty 50','Bank Nifty','Sensex','Equities'],names=['NIFTY 50','BANK NIFTY','SENSEX','RELIANCE','HDFCBANK','ICICIBANK','TCS','INFY','BHARTIARTL','SBIN','ITC','LT','KOTAKBANK','NIFTYBEES','BANKBEES','SENSEXETF']
@@ -187,7 +187,7 @@ function instrumentName(o){
  const x=instrument(o)
  return x.name+(x.warning?' · '+x.warning:'')
 }
-const category=i=>i<3?i:i>=13?i-13:3
+const category=i=>i>=0&&i<3?i:3
 const matches=i=>group===-1||group===category(i)
 function child(parent,tag,text,cls=''){const n=document.createElement(tag);n.textContent=text;n.className=cls;parent.append(n);return n}
 function view(v){
@@ -198,7 +198,7 @@ function view(v){
 for(const v of ['Orchestrator','Markets','Model','Readiness','Settings'])child($('tabs'),'button',v).onclick=()=>view(v)
 view('Orchestrator')
 $('launch').onclick=()=>view('Settings')
-names.forEach((n,i)=>$('pick').add(new Option(n,i)))
+names.slice(0,13).forEach((n,i)=>$('pick').add(new Option(n,i)))
 for(const [k,v] of Object.entries({'Path efficiency':30,'Market breadth':20,'Relative volume':20,'Spread':15,'Trend slope':15}))line('weights',k,v+' pts')
 function renderLimits(capped){
  put('limits','')
@@ -364,9 +364,9 @@ function displayBoard(s,live){
  if(data.backup)put('backupStatus','V3 feed interrupted · '+(data.backup.error||(data.backup.source||'Upstox')+' snapshots for display only')+' · Paper fills require live depth.')
  if(dep?.active&&data.backup?.sampled)put('backupStatus','Stream interrupted · '+(dep.error||'V3 samples · '+dep.count+' fresh two-sided books')+' · '+(dep.enabled?(dep.eq?'Sampled paper mode':'Waiting for fresh depth'):'Display only · Enable paper use in Settings → V3 depth fallback'))
  const current=data.day===data.today,eq=current?s?.book:null
- const rows=s?.rows||[],now=Date.now()
+ const rows=(s?.rows||[]).slice(0,13),now=Date.now()
  const fresh=x=>live&&x?.t&&Math.abs(Date.now()-x.t)<5000
- const ec=rows.filter(fresh).length,count=ec,total=16
+ const ec=rows.filter(fresh).length,count=ec,total=13
  const hot=rows.filter(x=>fresh(x)&&x.history.length>=30).length
  const locked=eq?.halt||data.controls.stop===data.today
  const open=s?.book.open||[]
@@ -374,55 +374,63 @@ function displayBoard(s,live){
  const q=(eq?.queue||[]).filter(x=>x.expires>now&&!locked)
  const stale=o=>
   !live||!(Math.abs(Date.now()-(o.markTime??rows[o.i]?.t))<=5000)
- const marked=o=>tradeFigures(o)?.net??0
- const mtm=list=>(list||[]).reduce((v,o)=>v+marked(o),0)
- const eqOpen=mtm(eq?.open)
- const realised=eq?.pnl||0,hasDay=!!eq,profit=realised+eqOpen
- const display=x=>x==null?'—':'₹'+fmt(Number(x.toFixed(8)))
- const previous=!eq&&s?.book.open.length
- const warning=previous?'Prior positions excluded':open.some(stale)?'Stale marks':''
- const ready=ec&&!locked
+ const ob=data.options
+ $('bookFilter').hidden=!ob&&!data.lab?.segments?.length
+ const bookId=$('bookFilter').hidden?'':$('bookFilter').value
+ const accountId=bookId||(ob||data.optionFault?'O':'A')
+ const segment=data.lab?.segments?.find(x=>x.date===data.today)
+ const account=accountId==='A'?eq:accountId==='O'?(ob?.date===data.today?ob:null):segment?.books.find(b=>b.id===accountId)
+ const holdings=account?.open||[]
+ const settled=account?.trades||account?.log||[]
+ const pending=(account?.queue||[]).filter(x=>(x.until??x.expires)>now&&!locked)
+ const realised=account?.pnl??account?.net
+ // A books partial proceeds immediately. O and B–D include them in each
+ // remaining position's net until its final sale. Never add them twice.
+ const marks=holdings.map(o=>accountId==='A'?tradeFigures(o)?.net:o.net)
+ const hasDay=Number.isFinite(realised)
+ const openNet=hasDay&&marks.every(Number.isFinite)?marks.reduce((a,b)=>a+b,0):null
+ const profit=openNet==null?null:realised+openNet
+ const display=x=>!Number.isFinite(x)?'—':'₹'+fmt(Number(x.toFixed(8)))
+ const signed=x=>!Number.isFinite(x)?'—':(x<0?'−':x>0?'+':'')+'₹'+Math.abs(x).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2})
+ const warning=!account?'No current session':openNet==null?'Missing marks':holdings.some(o=>accountId==='A'?stale(o):o.stale||!o.time||now-o.time>5000)?'Stale marks · provisional':''
  if(data.runner){
   put('health','Equities · '+(ec?ec+(dep?.eq?' sampled':' fresh'):/HTTP 403/.test(data.runner)?'V3 blocked (403)':live?'Waiting for quotes':data.runner))
  }
  put('ticker','')
  for(let i=0;i<4;i++){
   const r=rows[i],backup=i<3&&backupQuote(equityKeys[i],r?.t),card=child($('ticker'),'div','')
-  child(card,'small',i===3?'NET PAPER P&L':names[i]+' · Index','cap')
-  child(card,'strong',i===3?display(hasDay?profit:null):fmt(backup?.price??r?.price),i===3&&hasDay?(profit<0?'neg':'pos'):'')
-  child(card,'small',i===3?warning||open.length+' open · '+logsToday.length+' settled':backup?backupTime(backup):fresh(r)?clock(r.t):r?.t?'Stale · '+clock(r.t):'No quotes')
+  child(card,'small',i===3?'BOOK '+accountId+' · NET P&L':names[i]+' · Index','cap')
+  child(card,'strong',i===3?signed(profit):fmt(backup?.price??r?.price),i===3&&profit!=null?(profit<0?'neg':'pos'):'')
+  child(card,'small',i===3?warning||holdings.length+' open · '+settled.length+' settled':backup?backupTime(backup):fresh(r)?clock(r.t):r?.t?'Stale · '+clock(r.t):'No quotes')
  }
  put('guard',!count?'Offline':!ready?'Locked':hot?'Monitoring':'Warming up')
- put('stage',open.length?'Managing':q.length?'Armed':!count?'Standby':!ready?'Paused':hot?'Scanning':'Warm-up')
+ put('stage',holdings.length?'Managing':pending.length?'Armed':!count?'Standby':!ready?'Paused':hot?'Scanning':'Warm-up')
  put('scan',count+' / '+total+' fresh')
  put('channels','');put('pipeline','')
  groups.forEach((n,i)=>{
-  const universe=rows.filter((_,j)=>category(j)===i),size=open.filter(x=>category(x.i)===i).length
-  const info=universe.filter(fresh).length+' / '+(i===3?10:2)+' fresh'
+  const universe=rows.filter((_,j)=>category(j)===i),size=holdings.filter(x=>category(x.index??x.i??names.indexOf(x.key))===i).length
+  const info=universe.filter(fresh).length+' / '+(i===3?10:1)+' fresh'
   node('channels',i,n,size?size+' open':info,()=>{group=group===i?-1:i;filter='All';draw()},group===i)
  })
- const queue=q.filter(x=>matches(x.i)),opened=open.filter(x=>matches(x.i)),logs=logsToday.filter(x=>matches(x.i))
  const allOrders=[...q.map(x=>[x,'Armed']),...open.map(x=>[x,'Open']),...logsToday.map(x=>[x,'Settled'])]
  const items=allOrders.filter(([o])=>matches(o.i))
  const challengers=labOrders(data.today,now)
- const ob=data.options
  $('optionFilter').hidden=!ob
  $('stockStatus').hidden=!(ob?.reasons?.length>3)
  put('stockReasons',ob?.reasons?.slice(3).join(' · ')||'')
- put('optionStatus',data.optionFault|| (ob?'A–D · ETF entries only | O · Index & stock options · Settled net ₹'+fmt(ob.pnl)+' (estimated charges) · '+ob.reasons.slice(0,3).join(' · '):'ETF entries only'))
- $('bookFilter').hidden=!ob&&!data.lab?.segments?.length
- const bookId=$('bookFilter').hidden?'':$('bookFilter').value
+ put('optionStatus',data.optionFault|| (ob?'O · Index & stock options · Settled net ₹'+fmt(ob.pnl)+' (estimated charges) · '+ob.reasons.slice(0,3).join(' · '):'Cash entries disabled'))
  const combined=items.concat(challengers.filter(([o])=>matches(o.i))).filter(([o])=>!bookId||(o.book||'A')===bookId)
  const narrowed=combined.filter(([o,st])=>filter==='All'||filter===st||filter==='Trailing'&&st==='Open'&&!o.exiting&&o.stop>o.initialStop||filter==='Exit pending'&&st==='Open'&&o.exiting)
- const trail=opened.filter(o=>!o.exiting&&o.stop>o.initialStop).length
+ const countState=state=>combined.filter(([,st])=>st===state).length
+ const trail=combined.filter(([o,st])=>st==='Open'&&!o.exiting&&o.stop>o.initialStop).length
  const select=v=>{filter=filter===v?'All':v;revealTracker();draw();$('tracker').scrollIntoView({block:'center'})}
- ;[['Armed',queue.length+' pending'],['Open',opened.length+' filled'],['Trailing',trail+' adjusted'],['Settled',logs.length+' closed']].forEach(([n,v],i)=>node('pipeline',i,n,v,()=>select(n),filter===n))
+ ;[['Armed',countState('Armed')+' pending'],['Open',countState('Open')+' filled'],['Trailing',trail+' adjusted'],['Settled',countState('Settled')+' closed']].forEach(([n,v],i)=>node('pipeline',i,n,v,()=>select(n),filter===n))
  put('filters','')
  if(group>=0)child($('filters'),'button',groups[group]+' ×','active').onclick=()=>{group=-1;draw()}
  for(const v of ['All','Armed','Open','Trailing','Exit pending','Settled'])child($('filters'),'button',v,filter===v?'active':'').onclick=()=>{filter=v;draw()}
  const lastEquity=Math.max(0,...Object.values(s?.book?.last||{}).filter(Number.isFinite))
  put('feedGap',s?.book?.open?.length&&lastEquity&&now-lastEquity>60000?'Equity quotes stopped updating at '+clock(lastEquity)+' IST · Open P&L is provisional until fresh bids arrive.':'')
- put('scope',narrowed.length+' of '+combined.length+' orders · Prices in ₹ · Open net is estimated'+(data.lab?.segments?.length?' · Account totals show A only':''))
+ put('scope',narrowed.length+' of '+combined.length+' orders · Prices in ₹ · Open net is estimated · Totals for book '+accountId)
  renderOrders($('tradeRows'),narrowed,combined.length)
  function renderOrders(body,narrowed,total=0){
   const grid=body.closest('.tradeGrid'),scroll=grid.scrollLeft
@@ -513,14 +521,19 @@ function displayBoard(s,live){
   }
   grid.scrollLeft=scroll
  }
- put('pnl',display(hasDay?realised:null))
+ put('accountTitle','Paper account · Book '+accountId)
+ put('netLabel','Net P&L · today'+(holdings.length?' · estimated':''))
+ put('pnl',signed(profit))
+ $('pnl').className='amount '+(profit<0?'neg':profit>0?'pos':'')
  put('summary',data.today+' IST · '+(warning||'Estimated costs included'))
  put('account','')
- line('account','Equities net',display(eq?eq.pnl+eqOpen:null))
- line('account','Open P&L',display(hasDay?eqOpen:null))
- line('account','Net paper P&L',display(hasDay?profit:null))
- line('account','Open positions',open.length+' · '+q.length+' pending')
- line('account','Equity entries',(eq?.count||0)+(data.controls.limits==='capped'?' / 5':' · uncapped'))
+ line('account',accountId==='A'?'Realised net':'Settled net',signed(realised))
+ line('account','Open net · estimated',signed(openNet))
+ line('account','Open positions',holdings.length+' · '+pending.length+' pending')
+ line('account','Entries',account?.count??'—')
+ if(!bookId&&accountId==='O'&&eq&&(eq.count||eq.open.length||eq.log.length)){
+  line('account','Separate book A · realised',signed(eq.pnl))
+ }
  put('decisions','')
  const history=(current?s?.recent||[]:[]).filter(x=>matches(x[1])).map(([t,i,a,r])=>[t,names[i],a,r])
  if(!history.length)child($('decisions'),'div','No matching decisions yet.','muted')
@@ -528,7 +541,7 @@ function displayBoard(s,live){
  put('ready','')
  for(const [k,v] of [['Equity sync',live?'Connected':'Offline'],['Fresh instruments',count+' / '+total],['30-bar history and fresh tick',hot+' / '+total],['Equity risk lock',locked?eq?.lockReason||'Locked':'Clear'],['Execution','Paper only']])line('ready',k,v)
  put('watch','')
- names.forEach((n,i)=>{
+ names.slice(0,13).forEach((n,i)=>{
   const r=rows[i],btn=child($('watch'),'button',n)
   const backup=backupQuote(equityKeys[i],r?.t)
   child(btn,'span',fmt(backup?.price??r?.price),!backup&&fresh(r)?'pos':'')

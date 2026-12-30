@@ -164,7 +164,20 @@ function savedEquity(d){
 }
 function ledgerReport(d,days,only,mode){
  const now=Date.now(),today=day(now),from=day(now-86400000*(days-1)),sql=d.ctx.storage.sql
- return [days===1?today:from+' to '+today,...(only?[only]:['Equity'] ).map(segment=>{
+ const options=new Map()
+ for(const row of sql.exec('SELECT date,payload FROM index_books WHERE date BETWEEN ? AND ?',from,today).toArray())options.set(row.date,JSON.parse(row.payload))
+ const current=d.options?.b
+ if(current&&current.date>=from&&current.date<=today)options.set(current.date,current)
+ return [days===1?today:from+' to '+today,...['Options O',only||'Equity'].map(segment=>{
+  if(segment==='Options O'){
+   const sessions=[...options.values()],trades=sessions.flatMap(b=>b.trades)
+   const settled=sessions.reduce((n,b)=>n+b.pnl,0)
+   const open=options.get(today)?.open||[]
+   const wins=trades.filter(o=>o.net>0).length
+   if(mode==='accuracy')return segment+' · '+(trades.length?wins+' wins / '+trades.length+' closed':'No closed trades')
+   if(mode==='pnl')return segment+' · ₹'+settled.toFixed(2)+' settled · '+open.length+' open'
+   return segment+' · '+trades.length+' closed · '+wins+' wins · settled ₹'+settled.toFixed(2)+' · '+open.length+' open today'
+  }
   const books=new Map()
   const rows=sql.exec('SELECT day AS k,snapshot AS data FROM sessions WHERE day BETWEEN ? AND ?',from,today).toArray()
   for(const row of rows)books.set(row.k,JSON.parse(row.data).book)

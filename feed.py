@@ -8,7 +8,7 @@ from upstox_client.feeder.proto import MarketDataFeedV3_pb2 as proto
 
 MASTER = 'https://assets.upstox.com/market-quote/instruments/exchange/complete.json.gz'
 AUTH = 'https://api.upstox.com/v3/feed/market-data-feed/authorize'
-SYMBOLS = 'RELIANCE HDFCBANK ICICIBANK TCS INFY BHARTIARTL SBIN ITC LT KOTAKBANK NIFTYBEES BANKBEES SENSEXETF'.split()
+SYMBOLS = 'RELIANCE HDFCBANK ICICIBANK TCS INFY BHARTIARTL SBIN ITC LT KOTAKBANK'.split()
 def resolve(data):
     keys = ['NSE_INDEX|Nifty 50','NSE_INDEX|Nifty Bank','BSE_INDEX|SENSEX']
     index = {x['instrument_key'] for x in data if x['segment'].endswith('_INDEX')}
@@ -58,7 +58,7 @@ def main():
             raise SystemExit('Setup failed (' + type(exc).__name__ + '). Check Analytics Token, network and Keychain.') from None
     with urlopen(MASTER,timeout=35,context=ctx) as f:
         keys = resolve(json.load(gzip.GzipFile(fileobj=f)))
-    print('Verified 16 instruments.',file=sys.stderr)
+    print('Verified 13 instruments.',file=sys.stderr)
     if '--check' in sys.argv:
         return
     token = credentials.retrieve('--session' in sys.argv)

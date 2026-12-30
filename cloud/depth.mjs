@@ -33,7 +33,7 @@ class StaleQuotes extends Error {}
 async function requestQuotes(d,version){
  const token=feedToken(activeCredential(d))
  quoteCount(d,version,true)
- const url='https://api.upstox.com/'+version+'/market-quote/quotes?instrument_key='+encodeURIComponent(wire.keys.concat(version==='v3'&&d.depthMode&&d.options?d.options.keys():[]).join(','))
+ const url='https://api.upstox.com/'+version+'/market-quote/quotes?instrument_key='+encodeURIComponent(deskKeys(d).concat(version==='v3'&&d.depthMode&&d.options?d.options.keys():[]).join(','))
  const r=await brokerFetch('Full quotes',url,{Authorization:'Bearer '+token,Accept:'application/json'})
  if(!r.ok)throw new FeedFailure(version.toUpperCase()+' full quotes HTTP '+r.status)
  const {status,data}=await r.json()
@@ -41,7 +41,7 @@ async function requestQuotes(d,version){
  const prices={},now=Date.now()
  for(const q of Object.values(data||{})){
   const key=q?.instrument_token,t=quoteMillis(q?.timestamp)
-  if(wire.keys.includes(key)&&positive(q.last_price)&&Number.isSafeInteger(t)&&t<=now+1000&&now-t<=5000)
+  if(wire.allKeys.includes(key)&&positive(q.last_price)&&Number.isSafeInteger(t)&&t<=now+1000&&now-t<=5000)
    prices[key]={price:q.last_price,t}
  }
  if(!Object.keys(prices).length)throw new StaleQuotes('No fresh quotes')
@@ -64,7 +64,7 @@ function fullQuotes(d){
 async function pollDepth(d){
  const start=Date.now()
  const eq=sessionWindow(start)&&!d.ws&&d.engine&&d.date===day(start)&&d.status.includes('HTTP 403')
- const keys=eq?wire.keys:[]
+ const keys=eq?deskKeys(d):[]
  if(!keys.length){d.depthResult=null;return}
  if(start<d.depthNext){await scheduleDesk(d,d.depthNext-start);return}
  let data
@@ -82,7 +82,7 @@ async function pollDepth(d){
  for(const q of Object.values(data)){
   const key=q?.instrument_token
   if(!keys.includes(key)&&!fo.includes(key))continue
-  const i=wire.keys.indexOf(key),p=q.last_price,t=quoteMillis(q.timestamp)
+  const i=wire.allKeys.indexOf(key),p=q.last_price,t=quoteMillis(q.timestamp)
   if(!positive(p)||!Number.isSafeInteger(t)||t>now+1000||now-t>5000||day(t)!==day(now))continue
   if(i>=0)prices[key]={price:p,t}
   if(t<=(d.depthSeen.get(key)||0))continue

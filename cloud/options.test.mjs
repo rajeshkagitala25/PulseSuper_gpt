@@ -154,3 +154,19 @@ test('trailing waits for one initial risk distance and never loosens',()=>{
  assert.equal(p.stop,raised)
  assert.equal(o.b.open.length,1)
 })
+
+test('30 Dec: late December NSE expiries are past, SENSEX is still in the weekly window',()=>{
+ const t=Date.UTC(2026,11,30,5)
+ for(const [i,next] of [[0,'2027-01-05'],[1,'2027-01-25'],[3,'2027-01-25']]){
+  const c={...raw(i),underlying_type:i===3?'EQUITY':'INDEX'}
+  assert.equal(indexContracts([c,{...c,expiry:next}],i,t).length,0)
+ }
+ assert.equal(indexContracts([{...raw(2),expiry:'2026-12-31'}],2,t).length,1)
+})
+test('option planner identifies the binding spread and cash rejections',()=>{
+ const detail={}
+ for(const [bid,cash,reason] of [[99,500000,/Spread/],[99.95,100,/funds/]]){
+  assert.equal(indexPlan(raw(),{bid,ask:100,askQty:150},.002,cash,false,detail),null)
+  assert.match(detail.reason,reason)
+ }
+})

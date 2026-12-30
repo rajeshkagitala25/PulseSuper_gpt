@@ -194,7 +194,7 @@ export class DecisionLab{
     !Number.isFinite(q.bidQty)||positive(q.ask)&&q.ask<q.bid)continue
    seen.add(q.key)
    // Keep legacy positions manageable. Shares supply evidence only.
-   if(names.slice(3,13).includes(q.key)||wire.keys.slice(3,13).includes(q.key))q.exitOnly=true
+   if(names.slice(3).includes(q.key)||wire.allKeys.slice(3).includes(q.key))q.exitOnly=true
    q.segment=segment
    s.last[q.key]=q.t
    q.f=labSignal(q)

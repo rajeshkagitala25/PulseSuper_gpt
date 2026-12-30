@@ -88,7 +88,7 @@ with sync_playwright() as p:
    t.locator('#channels button').first.click()
    ts=int(time.time()*1000)
    o={'i':3,'created':ts,'entry':100,'target':104,'initialStop':98,'stop':98,'mark':101,'qty':5,'strategy':'Breakout'}
-   state.update(day=state['today'],updated=ts,snapshot={'last':ts,'rows':[{'t':ts,'history':[100,101],'name':'Test','price':101} for i in range(16)],'book':{'open':[o,dict(o,i=4)],'log':[],'count':2,'pnl':0,'queue':[]},'recent':[[ts,3,'Opened','Test']]})
+   state.update(day=state['today'],updated=ts,snapshot={'last':ts,'rows':[{'t':ts,'history':[100,101],'name':'Test','price':101} for i in range(13)],'book':{'open':[o,dict(o,i=4)],'log':[],'count':2,'pnl':0,'queue':[]},'recent':[[ts,3,'Opened','Test']]})
    t.reload();t.wait_for_selector('#positions .order');assert t.locator('#positions .order').count()==2
    first=t.locator('#positions .tradeButton').first
    assert first.get_attribute('aria-expanded')=='false'
@@ -127,7 +127,7 @@ with sync_playwright() as p:
     t.reload();t.locator('#channels button').nth(3).wait_for()
     assert t.locator('[data-view=Orchestrator] > section').first.get_attribute('class')=='hero'
     assert t.locator('.hero').bounding_box()['y']<t.locator('#ticker').bounding_box()['y']<t.locator('#tracker').bounding_box()['y']
-    assert t.locator('#uiBuild').inner_text()=='v25'
+    assert t.locator('#uiBuild').inner_text()=='v26'
     t.locator('#tradeReport summary').first.wait_for()
     assert '1 settled' in t.locator('#tradeReport').inner_text()
     assert '1 / 1 records matched · 1 incomplete' in t.locator('#tradeReport').inner_text()
@@ -137,6 +137,8 @@ with sync_playwright() as p:
     assert '₹1,000.00' in t.locator('#tradeReport .orderFacts').inner_text()
     assert t.evaluate('document.documentElement.scrollWidth')<=w
     assert t.locator('#channels button').count()==4
+    assert t.locator('#watch button').count()==13 and t.locator('#pick option').count()==13
+    assert 'BEES' not in t.locator('#watch').text_content()
     assert not t.get_by_role('button',name='MCX',exact=True).count()
     assert t.locator('#positions').evaluate('el=>el.scrollWidth<=el.clientWidth+1')
     trade=dict(key='RELIANCE',name='RELIANCE',t=ts-2000,closed=ts,entry=101,avg=99,size=3,fees=1,net=-7,reason='Stop',strategy='Breakout',initialStop=99,stop=99,target=105)
@@ -157,8 +159,18 @@ with sync_playwright() as p:
     assert 'NIFTY 27000 PE' in txt and 'Put' in txt and '29 Dec 2026' in txt,txt
     assert t.evaluate('x=>instrument(x).type',dict(opt,instrument_type='CE',instrument_key='NSE_FO|test'))=='Call'
     assert t.evaluate('x=>instrument(x).warning',dict(opt,strike_price=None))=='Check contract details'
-    state['options']=dict(id='O',date=state['today'],open=[],queue=[],pnl=0,reasons=['NIFTY waiting'],trades=[dict(option,contract=dict(opt,lot_size=50),size=150,desired=5,limit='Ask depth',stopPct=15)])
-    t.reload();t.locator('#bookFilter').select_option('O')
+    state['options']=dict(id='O',date=state['today'],open=[],queue=[],pnl=-7,reasons=['NIFTY waiting'],trades=[dict(option,contract=dict(opt,lot_size=50),size=150,desired=5,limit='Ask depth',stopPct=15)])
+    t.reload();t.locator('#optionFilter').wait_for(state='attached')
+    t.wait_for_function("document.querySelector('#pnl').textContent==='−₹7.00'")
+    assert 'BOOK O' in t.locator('#ticker').inner_text()
+    state['options']['open']=[dict(option,closed=None,avg=None,exit=None,qty=50,size=150,bid=105,net=57.25,proceeds=10400,time=ts-10000,contract=dict(opt,lot_size=50))]
+    t.evaluate('refresh()')
+    assert t.locator('#pnl').text_content()=='+₹50.25' and 'Stale' in t.locator('#summary').text_content()
+    t.locator('#bookFilter').select_option('B')
+    assert t.locator('#pnl').text_content()=='−₹42.00'
+    state['options']['open']=[]
+    t.evaluate('refresh()')
+    t.locator('#bookFilter').select_option('O')
     assert 'NSE · 3 lots × 50 = 150 units' in t.locator('#positions .tradeButton').first.inner_text()
     t.locator('#positions .tradeButton').first.click()
     facts=t.locator('#positions .orderFacts').first.inner_text()
@@ -176,7 +188,7 @@ with sync_playwright() as p:
     t.evaluate('void refresh()')
     t.wait_for_url('**/?ui=desk-next')
     t.locator('#updatePage').wait_for()
-    state['build']='desk-25-sqlite'
+    state['build']='desk-26-options'
     t.evaluate('refresh()')
     assert t.locator('#updatePage').is_hidden()
    assert not errors,errors

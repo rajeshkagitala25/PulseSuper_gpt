@@ -56,7 +56,7 @@ async function session(date){
  async function sync(){
   const now=Date.now()
   if(day(now)===date&&Math.floor(now/60000+330)%1440>=930)book.closeSession(now)
-  const rows=names.map((name,i)=>{
+  const rows=names.slice(0,13).map((name,i)=>{
    const b=bars.get(i)
    return {name,t:b?.priceTime??book.last[i],price:b?.p,history:b?.a.slice(-60)||[],signal:b?.signal}
   })

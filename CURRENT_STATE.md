@@ -2,9 +2,10 @@
 
 Default workflow is [PS-LEAN](AGENTS.md).
 
-- **Runtime** — v25 targets `desk-25-sqlite` locally. Verify the production header after publishing. The prior desk-25-ledger header was observed.
+- **Runtime** — v26 targets `desk-26-options`. Last confirmed production header before release was `desk-25-sqlite`.
 - **Ledger** — Expanded orders and daily audit use the existing Durable Object SQLite store. Review day verifies fields and fills against journal snapshots. Missing historical fields cannot be reconstructed.
-- **Scope** — A–D open ETFs only and still manage legacy shares. Stock and index entries go through O, with 2/3/5 requested lots and wider premium stops. The 29 December private journal was unavailable for calibration. Worker book O independently paper trades listed NIFTY, BANKNIFTY, SENSEX and eligible NSE watchlist stock options. Daily trade audit reads five separate books from private storage. B–D detail begins at the last retained session at upgrade. Verify broker metadata and first contract depth in session. No live option fill verified. MCX is retired and its historical records remain dormant.
+- **Scope** — 13 underlyings, NIFTY 50, BANK NIFTY, SENSEX and the existing ten stocks. Only O opens new positions. A–D retain legacy exits and history. The dashboard defaults to O net including open marks and keeps other books separate. MCX remains retired.
+- **Validation** — December 30 owner export reconciled locally across nine closed trades. Replayed account switching at 390 and 1376 px. The export lacked rejection samples. v26 includes saved minute checks. Current-week and current-month expiry restrictions still apply.
 - **Feed** — V3 WebSocket, then shared V3 full quotes, then V2 display snapshots only on V3 quote failure. Token delivery still requires V2 profile identity validation.
 - **Open incident** — A user-provided off-hours check passed via Signed upgrade. In-session continuity remains unverified. See [FEED-001](KNOWN_ISSUES.md#feed-001).
 - **Next diagnostic** — Check Settings during trading for fresh ticks, two-sided equity depth and 60 continuous minutes. A reconnect or gap over five seconds resets the depth clock.

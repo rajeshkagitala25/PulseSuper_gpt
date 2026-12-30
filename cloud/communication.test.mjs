@@ -204,3 +204,19 @@ test('Only the morning broker check posts health, including across reconnects an
  advance(86400000);await restarted.morningCheck();await restarted.sending
  assert.equal(posts.length,2)
 })
+
+test('P&L and session summaries include option settlements separately from control',t=>{
+ const {d}=fixture(t)
+ d.engine={book:{log:[],open:[],pnl:-12,count:0}}
+ d.date=d.options.b.date
+ d.options.b.pnl=25.5
+ d.options.b.trades=[{net:25.5}]
+ d.options.b.open=[{net:100}]
+ d.options.save()
+ for(const cmd of ['pnl','report','report weekly']){
+  const reply=queryDesk(d,cmd)
+  assert.match(reply,/Options O.*₹25.50/)
+  assert.match(reply,/Equity.*₹-12.00/)
+  assert.doesNotMatch(reply,/125.50/)
+ }
+})

@@ -123,7 +123,7 @@ test('cash challengers reject stock arms and older queued buys while managing ex
  l.frame('Equity',[row(start,'a',signal)],{},start)
  const books=l.states.Equity.books
  for(const b of books)for(const p of b.queue)p.key='RELIANCE'
- for(const t of [start+1,start+2])l.frame('Equity',[row(t,'RELIANCE',signal),row(t,'ITC',signal)],{},t)
+ for(const t of [start+1,start+2])l.frame('Equity',[row(t,'RELIANCE',signal),row(t,'ITC',signal),row(t,'NIFTYBEES',signal),row(t,'BANKBEES',signal),row(t,'SENSEXETF',signal)],{},t)
  for(const b of books)assert.equal(b.open.length+b.queue.length,0)
  const legacy=make(),b=trade(legacy)
  b.open[0].key='RELIANCE'

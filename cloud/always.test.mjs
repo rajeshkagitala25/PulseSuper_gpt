@@ -34,7 +34,8 @@ test('weekday wake, socket subscription, unattended heartbeat, restart, stop and
  const ctx=context(),env={UPSTOX_ANALYTICS_TOKEN:'unit'};let desk=new PaperDesk(ctx,env)
  await desk.wake()
  assert.equal(desk.status,'V3 socket connected')
- assert.equal(subscription.data.mode,'full');assert.equal(subscription.data.instrumentKeys.length,16)
+ assert.equal(subscription.data.mode,'full');assert.equal(subscription.data.instrumentKeys.length,13)
+ assert.ok(subscription.data.instrumentKeys.every(k=>!k.includes('|INF')))
  assert.ok(await ctx.storage.getAlarm()>now)
  const first=await desk.api('/state')
  now+=10000;await desk.alarm()
@@ -133,7 +134,7 @@ test('Authenticated dashboard matches advertised version even with an older desk
  assert.equal(page.headers.get('x-pulsesuper-build'),build)
  assert.match(page.headers.get('content-security-policy'),/frame-ancestors 'none'/)
  const body=await page.text()
- assert.ok(body.includes('id=uiBuild data-build="'+build+'">v25'))
+ assert.ok(body.includes('id=uiBuild data-build="'+build+'">v26'))
  assert.doesNotMatch(body,/MCX|NATURALGAS|CRUDEOIL/i)
  env.DESK={idFromName:()=>1,get:()=>({fetch:()=>Response.json({build:'old'})})}
  const state=await entry.fetch(new Request('https://desk.test/state',{headers:{authorization}}),env)
@@ -306,7 +307,7 @@ test('403 depth sampling is opt-in, durable, skips stale, crossed and replayed b
  assert.equal((await mode(false)).status,200)
  now+=3001;stamp=now;await d.alarm()
 })
-test('V3 batches 16 equity keys once per cooldown across tabs, with rolling counts and no evening calls',async t=>{
+test('V3 batches 13 equity keys once per cooldown across tabs, with rolling counts and no evening calls',async t=>{
  const ctx=context(),d=new PaperDesk(ctx,{UPSTOX_ACCESS_TOKEN:'fixture'})
  let now=Date.UTC(2026,11,24,5),calls=0,bad=false
  t.mock.method(Date,'now',()=>now)
@@ -326,7 +327,7 @@ test('V3 batches 16 equity keys once per cooldown across tabs, with rolling coun
   now+=3000
  }
  assert.equal(calls,5)
- assert.ok(urls.every(u=>u.pathname==='/v3/market-quote/quotes'&&u.searchParams.get('instrument_key').split(',').length===16&&!u.href.includes('MCX')))
+ assert.ok(urls.every(u=>u.pathname==='/v3/market-quote/quotes'&&u.searchParams.get('instrument_key').split(',').length===13&&!u.href.includes('MCX')))
  bad=true
  assert.deepEqual((await state()).usage,{v3:5,v2:1})
  assert.equal(calls,7)
@@ -438,7 +439,7 @@ for(const success of [true,false])test('FEED-001: fresh native WSS after two HTT
  if(success){
   assert.match(a.stream.lastFailure.reason,/403.*123456789abcdef0-SIN.*challenge/)
   assert.equal(a.stream.route,'Native WSS')
-  assert.equal(sent.length,1);assert.equal(sent[0].data.instrumentKeys.length,16)
+  assert.equal(sent.length,1);assert.equal(sent[0].data.instrumentKeys.length,13)
   d.disconnect();assert.equal(closed,1)
   now+=10000;await d.wake()
   assert.equal(urls[1],'wss://feed.upstox.com/path?code=private%2B3')

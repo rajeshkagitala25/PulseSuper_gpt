@@ -24,19 +24,24 @@ function optionCost(c,buy,sell){
  const taxable=40+(buy+sell)*((c.segment==='BSE_FO'?.000325:.0003553)+.000001)
  return paise(taxable*1.18+buy*.00003+sell*.0015)
 }
-export function indexPlan(c,q,move,free,capped){
+export function indexPlan(c,q,move,free,capped,diagnostic){
+ const reject=reason=>{if(diagnostic)diagnostic.reason=reason;return null}
  const ask=q.ask,tick=c.tick_size/100
  if(!positive(ask)||!positive(q.bid)||q.bid>ask||!Number.isSafeInteger(q.askQty)||
-    !positive(tick)||ask-q.bid>ask*.001||!Number.isFinite(move)||Math.abs(move)<.0005||!positive(free))return null
+    !positive(tick))return reject('Invalid bid, ask or depth')
+ if(ask-q.bid>ask*.001)return reject('Spread above 0.10%')
+ if(!Number.isFinite(move)||Math.abs(move)<.0005)return reject('Momentum below threshold')
+ if(!positive(free))return reject('Insufficient free cash')
  // Wider initial protection on the premium itself. Skip a contract if noise
  // would require more than a quarter of the premium in downside room.
  const room=Math.max(ask*.15,6*tick,3*(q.noise||0))
  const stop=paise(Math.floor((ask-room)/tick+1e-8)*tick)
- if(!positive(stop)||ask-stop>ask*.25+1e-8)return null
+ if(!positive(stop)||ask-stop>ask*.25+1e-8)return reject('Stop distance outside limits')
  const target=paise(Math.ceil((ask+2*(ask-stop))/tick-1e-8)*tick)
  const desired=Math.abs(move)>=.002?5:Math.abs(move)>=.001?3:2
  const depthLots=Math.floor(q.askQty/c.lot_size),freezeLots=Math.floor(c.freeze_quantity/c.lot_size)
  const first=Math.min(desired,depthLots,freezeLots)
+ if(first<1)return reject('Insufficient whole-lot depth or freeze quantity')
  let limit=first===desired?'Momentum':first===depthLots?'Ask depth':'Freeze quantity'
  for(let lots=first;lots>0;lots--){
   const size=lots*c.lot_size,buy=size*ask
@@ -48,7 +53,7 @@ export function indexPlan(c,q,move,free,capped){
   if(edge<risk){limit='Net reward';continue}
   return {size,stop,target,risk,edge,reserve,momentum:move,desired,lots,limit,freeAtFill:paise(free),depthLots,stopPct:paise(100*(ask-stop)/ask)}
  }
- return null
+ return reject(limit)
 }
 export class OptionDesk{
  constructor(sql){
@@ -102,6 +107,13 @@ export class OptionDesk{
    const body=await r.json()
    if(body.status!=='success'||!Array.isArray(body.data))throw Error()
    f.rows=indexContracts(body.data,i,now)
+   if(!f.rows.length){
+    const dates=body.data.filter(c=>c.underlying_key===wire.keys[i]&&c.segment===(i===2?'BSE_FO':'NSE_FO')&&['CE','PE'].includes(c.instrument_type))
+     .map(c=>Date.parse(c.expiry+'T15:30:00+05:30')).filter(t=>t>now)
+    f.unavailable=dates.length&&!dates.some(t=>validPeriod(i,t,now))
+     ?'Next expiry '+day(Math.min(...dates))+' outside current '+(i===0||i===2?'week':'month')
+     :'No eligible contract metadata'
+   }
   }catch{f.retry=Date.now()+300000;f.error=true}
  }
  index(d,i,p,t,now){
@@ -125,7 +137,7 @@ export class OptionDesk{
   if(f.pick&&f.pickMinute===m)return
   f.pick=null
   if(!f.rows){f.reason=f.error?'Contract lookup failed · retry in 5m':'Loading contracts';return}
-  if(!f.rows.length){f.reason='No eligible expiry or contract';return}
+  if(!f.rows.length){f.reason=f.unavailable||'No eligible expiry or contract';return}
   if(f.bars.length<6){f.reason='Warming up '+f.bars.length+'/6';return}
   const a=f.bars,[one,three,five]=[1,3,5].map(n=>a[5]/a[5-n]-1)
   if(Math.abs(five)<.0005||one*five<=0||three*five<=0){f.reason='Momentum not aligned';return}
@@ -187,8 +199,9 @@ export class OptionDesk{
    const c=f.pick,key=c?.instrument_key,q=quotes.get(key)
    const pending=b.queue.find(o=>o.index===i)
    const cancel=reason=>{if(pending)b.queue.splice(b.queue.indexOf(pending),1);f.reason=reason}
-   if(book.userStop||book.manual||book.halt||d.engine.blocked||labMinute(now)>=915||book.open.some(o=>o.carried)||
-    b.open.some(o=>day(o.t)!==b.date||o.exit||now-o.time>5000)||d.capped&&(b.locked||b.count>=5)){cancel('Entries paused or risk limit');continue}
+   if(book.userStop||book.manual||book.halt||d.engine.blocked||labMinute(now)>=915||book.open.some(o=>o.carried)){cancel('Entries paused');continue}
+   if(b.open.some(o=>day(o.t)!==b.date||o.exit||now-o.time>5000)){cancel('Waiting for held position or fresh bid');continue}
+   if(d.capped&&(b.locked||b.count>=5)){cancel(b.locked?'Daily loss lock':'Five-entry cap reached');continue}
    if(b.open.some(o=>o.index===i)||b.trades.some(o=>o.index===i&&now-o.closed<180000)){cancel('Position or cooldown');continue}
    if(!key||now-f.last>5000||!validPeriod(i,c.expiry,now)||pending&&pending.key!==key){cancel(f.reason);continue}
    if(!q||q.t<f.minute*60000||pending&&q.t<=pending.created){
@@ -196,8 +209,8 @@ export class OptionDesk{
     continue
    }
    if(pending&&pending.source!==source){cancel('Feed changed');continue}
-   const plan=indexPlan(c,q,f.move,500000+b.pnl-b.open.reduce((n,o)=>n+o.reserve,0),d.capped)
-   if(!plan){cancel('Depth, spread, volatility, cost or capital limit');continue}
+   const plan=indexPlan(c,q,f.move,500000+b.pnl-b.open.reduce((n,o)=>n+o.reserve,0),d.capped,f)
+   if(!plan){cancel(f.reason);continue}
    if(!pending){
     b.queue.push({...plan,source,key,index:i,contract:c,created:q.t,until:q.t+5000,trigger:q.ask,bid:q.bid,strategy:i<3?'Index momentum':'Stock momentum'})
     f.reason='Armed · waiting for next ask'

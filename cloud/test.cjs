@@ -65,7 +65,7 @@ test('Cloud storage, stale writer, authorisation, promotion and rollback',async(
 })
 test('V3 decoder rejects truncated frames and leaves empty packets empty',()=>{
  const {decode,keys}=require('./quotes.cjs')
- assert.equal(new Set(keys).size,16)
+ assert.equal(new Set(keys).size,13)
  assert.deepEqual(decode(new Uint8Array()),[])
  assert.throws(()=>decode(Uint8Array.from([18,16,1])))
 })

@@ -23,7 +23,9 @@ function fields(a){
  }
  return out
 }
-const keys=['NSE_INDEX|Nifty 50','NSE_INDEX|Nifty Bank','BSE_INDEX|SENSEX',...'INE002A01018 INE040A01034 INE090A01021 INE467B01029 INE009A01021 INE397D01024 INE062A01020 INE154A01025 INE018A01030 INE237A01036 INF204KB14I2 INF204KB15I9 INF769K01KT9'.split(' ').map(x=>'NSE_EQ|'+x)]
+// Preserve the original indices for exit-only holdings and historic journals.
+const allKeys=['NSE_INDEX|Nifty 50','NSE_INDEX|Nifty Bank','BSE_INDEX|SENSEX',...'INE002A01018 INE040A01034 INE090A01021 INE467B01029 INE009A01021 INE397D01024 INE062A01020 INE154A01025 INE018A01030 INE237A01036 INF204KB14I2 INF204KB15I9 INF769K01KT9'.split(' ').map(x=>'NSE_EQ|'+x)]
+const keys=allKeys.slice(0,13)
 function decode(a,universe=keys){
  const msg=fields(a),t=msg[3]?.[0],events=[]
  function child(f,k){return f[k]?.[0]?fields(f[k][0]):{}}
@@ -40,4 +42,4 @@ function decode(a,universe=keys){
  }
  return events
 }
-module.exports={keys,decode,fields}
+module.exports={keys,allKeys,decode,fields}

@@ -68,7 +68,22 @@ async function reviewTrades(){
    const {verified,total,incomplete}=r.storage
    child(root,'small','SQLite · '+verified+' / '+total+' records matched'+(incomplete?' · '+incomplete+' incomplete':'')+(verified<total?' · Check storage':''),verified<total||incomplete?'neg':'')
   }
-  if(!r.books.length){child(root,'p','No detailed records for this day.');return}
+  if(r.optionChecks?.length){
+   const reasons=child(root,'details','')
+   child(reasons,'summary','Option checks · most frequent status per instrument')
+   const counts=new Map()
+   for(const sample of r.optionChecks)for(const reason of sample.reasons){
+    const symbol=reason.split(' ')[0]
+    if(!counts.has(symbol))counts.set(symbol,new Map())
+    const statuses=counts.get(symbol)
+    statuses.set(reason,(statuses.get(reason)||0)+1)
+   }
+   for(const statuses of counts.values()){
+    const [label,n]=[...statuses].sort((a,b)=>b[1]-a[1])[0]
+    child(reasons,'small',label+' · '+n+' of '+r.optionChecks.length+' samples')
+   }
+  }
+  if(!r.books.length){child(root,'p','No detailed records for this day.');if(!r.optionChecks?.length)return}
   file.href=url;file.download='PulseSuper-'+date+'.json';file.hidden=false
   for(const b of r.books){
    const card=child(root,'details','')

@@ -142,4 +142,4 @@ class Book{
   }
  }
 }
-if(typeof module!='undefined')module.exports={Book,analyse,names}
+if(typeof module!='undefined')module.exports={Book,analyse,names,cashEntries:Object.freeze([])}

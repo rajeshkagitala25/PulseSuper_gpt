@@ -171,6 +171,12 @@ function streamInfo(d){
  return {route:d.ws?d.route:null,attempts:(d.handshakes||[]).filter(t=>t>now-60000).length,
   ...(d.ws?d.health:new StreamHealth()).view(now),lastFailure:d.lastRefusal||null}
 }
+// Subscribe to retired instruments only while an earlier paper position needs a bid.
+function deskKeys(d){
+ const held=new Set((d.engine?.book.open||[]).map(o=>names[o.i]))
+ for(const b of d.lab?.states.Equity?.books||[])for(const o of b.open)held.add(o.key)
+ return wire.allKeys.filter((k,i)=>i<wire.keys.length||held.has(names[i])||held.has(k))
+}
 function subscribe(ws,instrumentKeys=wire.keys,mode='full'){
  try{
   acceptFeed(ws)
@@ -209,7 +215,7 @@ async function feedChannel(desk){
   addEventListener(type,fn){if(type==='message')ch.message=fn;else if(type==='close')ch.closed=fn},
   terminate(e){if(clients.delete(ch))ch.closed?.(e||{})},
   syncOptions(list){
-   const next=wire.keys.concat(list)
+   const next=deskKeys(desk).concat(list)
    for(const [method,instrumentKeys] of [['unsub',keys.filter(k=>!next.includes(k))],['sub',next.filter(k=>!keys.includes(k))]]){
     if(instrumentKeys.length)ws.send(new TextEncoder().encode(JSON.stringify({guid:crypto.randomUUID(),method,data:{mode:'full',instrumentKeys}})))
    }
@@ -362,7 +368,7 @@ export class PaperDesk{
     state.snapshot.book=this.engine.book
     state.snapshot.health=this.meter.summary()
     state.snapshot.last=this.meter.last||state.snapshot.last
-    for(const [i,b] of this.engine.bars)Object.assign(state.snapshot.rows[i],{price:b.p,t:b.priceTime??this.engine.book.last[i]})
+    for(const [i,b] of this.engine.bars)if(state.snapshot.rows[i])Object.assign(state.snapshot.rows[i],{price:b.p,t:b.priceTime??this.engine.book.last[i]})
    }
    if(state.snapshot)delete state.snapshot.bars
    const lab=labRun(this,l=>l.view().map(s=>{
@@ -413,14 +419,14 @@ export class PaperDesk{
   this.lastEvent=saved?.book?.sequence||0
   this.engine=engine;this.meter=meter;this.date=date;this.save=sync
   this.receive=event=>{
-   const universe=wire.keys.concat(this.options?.keys()||[])
+   const universe=wire.allKeys.concat(this.options?.keys()||[])
    const all=wire.decode(new Uint8Array(event.data),universe)
-   const ticks=all.filter(([i])=>i<wire.keys.length)
+   const ticks=all.filter(([i])=>i<wire.allKeys.length)
    if(ticks.length){
     this.consumeTicks(ticks)
     this.health.record(ticks,Date.now())
    }
-   const depth=all.filter(([i])=>i>=wire.keys.length).map(([i,...q])=>[universe[i],...q])
+   const depth=all.filter(([i])=>i>=wire.allKeys.length).map(([i,...q])=>[universe[i],...q])
    optionFrame(this,ticks,depth,'V3 stream')
   }
   this.consumeTicks=ticks=>{
@@ -515,7 +521,7 @@ export class PaperDesk{
     for(const event of ['close','error'])ws.addEventListener(event,()=>{
      if(this.ws===ws){if(this.options)this.options.b.queue=[];labRun(this,l=>l.disconnect('Equity'));this.ws=null;this.status='Disconnected · retry scheduled';heartbeat(this)}
     })
-    ws.start(wire.keys)
+    ws.start(deskKeys(this))
     ws.syncOptions(this.options?.keys()||[])
    }
    this.streamRetry=0;this.polledAt=0

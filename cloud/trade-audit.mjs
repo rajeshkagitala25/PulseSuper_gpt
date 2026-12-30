@@ -42,5 +42,5 @@ function auditTrades(d,date){
   if(b||extra.length)add(id,b?.open||[],[...(b?.trades||[]),...extra])
  }
  if(options&&(options.trades.length||options.open.length||options.checks?.length))add('O',options.open,options.trades)
- return {day:date,books,storage,missing:['A','B','C','D','O'].filter(id=>!books.some(b=>b.id===id))}
+ return {day:date,books,storage,optionChecks:options?.checks||[],missing:['A','B','C','D','O'].filter(id=>!books.some(b=>b.id===id))}
 }
